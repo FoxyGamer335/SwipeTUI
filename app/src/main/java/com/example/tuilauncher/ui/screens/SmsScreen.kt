@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.example.tuilauncher.data.SmsLiveEvents
 import com.example.tuilauncher.data.SmsRepository
 import com.example.tuilauncher.data.SmsThread
 import com.example.tuilauncher.data.TuiThemeState
@@ -63,7 +64,9 @@ fun SmsScreen(
     leftHandedMode: Boolean,
     invertCategorySwipe: Boolean,
     multiCategorySwipe: Boolean,
-    categorySwipeStepDp: Float
+    categorySwipeStepDp: Float,
+    initialThreadId: Long? = null,
+    openRequestTick: Int = 0
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -78,6 +81,7 @@ fun SmsScreen(
     }
 
     var hasPermission by remember(refreshTick) { mutableStateOf(smsRepo.hasSmsPermission()) }
+    var hasNotifPermission by remember(refreshTick) { mutableStateOf(smsRepo.hasNotificationPermission()) }
     var isDefaultSms by remember(refreshTick) { mutableStateOf(smsRepo.isDefaultSmsApp()) }
 
     val permLauncher = rememberLauncherForActivityResult(
@@ -92,7 +96,7 @@ fun SmsScreen(
     }
 
     var threads by remember { mutableStateOf<List<SmsThread>>(emptyList()) }
-    LaunchedEffect(hasPermission, refreshTick) {
+    LaunchedEffect(hasPermission, refreshTick, SmsLiveEvents.tick) {
         threads = if (hasPermission) {
             withContext(Dispatchers.IO) { smsRepo.loadThreads() }
         } else {
@@ -105,6 +109,23 @@ fun SmsScreen(
         selectedIdx = 0
     }
 
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(openRequestTick, threads) {
+        if (openRequestTick > 0 && initialThreadId != null && threads.isNotEmpty()) {
+            val found = threads.indexOfFirst { it.threadId == initialThreadId }
+            if (found >= 0) {
+                selectedIdx = found
+                val tr = threads[found]
+                if (tr.unreadCount > 0) {
+                    withContext(Dispatchers.IO) { smsRepo.markThreadAsRead(tr.threadId) }
+                    refreshTick += 1
+                }
+            }
+        }
+    }
+
+    var actionMenuThread by remember { mutableStateOf<SmsThread?>(null) }
     var deletingThread by remember { mutableStateOf<SmsThread?>(null) }
     var copiedMessageId by remember { mutableStateOf<Long?>(null) }
     var replyText by remember { mutableStateOf("") }
@@ -119,7 +140,6 @@ fun SmsScreen(
     val clipboard = LocalClipboardManager.current
     val threadsListState = rememberLazyListState()
     val messagesListState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val dateFmt = remember { SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()) }
 
     val activeThread = threads.getOrNull(selectedIdx)
@@ -130,10 +150,19 @@ fun SmsScreen(
         }
     }
 
+    fun markReadIfNeeded(thread: SmsThread) {
+        if (thread.unreadCount > 0) {
+            scope.launch {
+                withContext(Dispatchers.IO) { smsRepo.markThreadAsRead(thread.threadId) }
+                refreshTick += 1
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(10.dp)
+        .fillMaxSize()
+        .padding(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -142,17 +171,17 @@ fun SmsScreen(
         ) {
             Text(
                 text = "┌─[ СМС : ${activeThread?.address ?: threads.size} ]",
-                color = TuiColors.TextAccent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                 color = TuiColors.TextAccent,
+                 maxLines = 1,
+                 overflow = TextOverflow.Ellipsis,
+                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = "[ ↻ ]",
-                color = TuiColors.TextAccent,
-                modifier = Modifier
-                    .clickable { refreshTick += 1 }
-                    .padding(horizontal = 4.dp)
+                 color = TuiColors.TextAccent,
+                 modifier = Modifier
+                 .clickable { refreshTick += 1 }
+                 .padding(horizontal = 4.dp)
             )
         }
 
@@ -160,25 +189,41 @@ fun SmsScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "[ Сделать СМС по умолчанию (для удаления/отправки) ]",
-                color = TuiColors.Accent,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, TuiColors.Accent)
-                    .clickable {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            val rm = context.getSystemService(RoleManager::class.java)
-                            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_SMS)) {
-                                roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_SMS))
-                            }
-                        } else {
-                            val intent = Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT).apply {
-                                putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, context.packageName)
-                            }
-                            roleLauncher.launch(intent)
-                        }
-                    }
-                    .padding(8.dp)
+                 color = TuiColors.Accent,
+                 fontSize = 12.sp,
+                 modifier = Modifier
+                 .fillMaxWidth()
+                 .border(1.dp, TuiColors.Accent)
+                 .clickable {
+                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                         val rm = context.getSystemService(RoleManager::class.java)
+                         if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_SMS)) {
+                             roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_SMS))
+                         }
+                     } else {
+                         val intent = Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT).apply {
+                             putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, context.packageName)
+                         }
+                         roleLauncher.launch(intent)
+                     }
+                 }
+                 .padding(8.dp)
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPermission) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "[ Включить уведомления СМС ]",
+                 color = TuiColors.Accent,
+                 fontSize = 12.sp,
+                 modifier = Modifier
+                 .fillMaxWidth()
+                 .border(1.dp, TuiColors.Border)
+                 .clickable {
+                     permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                 }
+                 .padding(8.dp)
             )
         }
 
@@ -187,32 +232,34 @@ fun SmsScreen(
         if (!hasPermission) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .border(1.dp, TuiColors.Border)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxSize()
+                .border(1.dp, TuiColors.Border)
+                .padding(16.dp),
+                   verticalArrangement = Arrangement.Center,
+                   horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = "Нужен доступ к СМС",
-                    color = TuiColors.TextPrimary
+                     color = TuiColors.TextPrimary
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "[ Выдать доступ к СМС ]",
-                    color = TuiColors.Accent,
-                    modifier = Modifier
-                        .border(1.dp, TuiColors.Accent)
-                        .clickable {
-                            permLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.READ_SMS,
-                                    Manifest.permission.RECEIVE_SMS,
-                                    Manifest.permission.SEND_SMS
-                                )
-                            )
-                        }
-                        .padding(10.dp)
+                     color = TuiColors.Accent,
+                     modifier = Modifier
+                     .border(1.dp, TuiColors.Accent)
+                     .clickable {
+                         val perms = buildList {
+                             add(Manifest.permission.READ_SMS)
+                             add(Manifest.permission.RECEIVE_SMS)
+                             add(Manifest.permission.SEND_SMS)
+                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                 add(Manifest.permission.POST_NOTIFICATIONS)
+                             }
+                         }.toTypedArray()
+                         permLauncher.launch(perms)
+                     }
+                     .padding(10.dp)
                 )
             }
             return@Column
@@ -220,8 +267,8 @@ fun SmsScreen(
 
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .border(1.dp, TuiColors.Border)
+            .fillMaxSize()
+            .border(1.dp, TuiColors.Border)
         ) {
             val curThreads by rememberUpdatedState(threads)
             val curIdx by rememberUpdatedState(selectedIdx)
@@ -234,18 +281,18 @@ fun SmsScreen(
                     state = threadsListState,
                     userScrollEnabled = false,
                     modifier = Modifier
-                        .weight(0.35f)
-                        .fillMaxHeight()
-                        .pointerInput(Unit) {
-                            var dragSum = 0f
-                            var stepped = false
-                            detectVerticalDragGestures(
-                                onDragStart = {
-                                    dragSum = 0f
-                                    stepped = false
-                                },
-                                onVerticalDrag = { _, dragAmount ->
-                                    if (!curMulti && stepped) return@detectVerticalDragGestures
+                    .weight(0.35f)
+                    .fillMaxHeight()
+                    .pointerInput(Unit) {
+                        var dragSum = 0f
+                        var stepped = false
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                dragSum = 0f
+                                stepped = false
+                            },
+                            onVerticalDrag = { _, dragAmount ->
+                                if (!curMulti && stepped) return@detectVerticalDragGestures
                                     val thresholdPx = curStepDp.dp.toPx()
                                     dragSum += dragAmount
                                     val list = curThreads
@@ -255,46 +302,67 @@ fun SmsScreen(
                                         if (goDown) {
                                             val nextIdx = if (curIdx < list.lastIndex) curIdx + 1 else 0
                                             selectedIdx = nextIdx
+                                            markReadIfNeeded(list[nextIdx])
                                             dragSum = 0f
                                             stepped = true
                                             scope.launch { threadsListState.animateScrollToItem(nextIdx) }
                                         } else if (goUp) {
                                             val prevIdx = if (curIdx > 0) curIdx - 1 else list.lastIndex
                                             selectedIdx = prevIdx
+                                            markReadIfNeeded(list[prevIdx])
                                             dragSum = 0f
                                             stepped = true
                                             scope.launch { threadsListState.animateScrollToItem(prevIdx) }
                                         }
                                     }
-                                }
-                            )
-                        }
-                        .padding(vertical = 6.dp)
+                            }
+                        )
+                    }
+                    .padding(vertical = 6.dp)
                 ) {
                     itemsIndexed(threads, key = { _, item -> item.threadId }) { idx, thread ->
                         val isSel = idx == selectedIdx
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isSel) TuiColors.Surface else Color.Transparent)
-                                .combinedClickable(
-                                    onClick = { selectedIdx = idx },
-                                    onLongClick = { deletingThread = thread }
-                                )
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            .fillMaxWidth()
+                            .background(if (isSel) TuiColors.Surface else Color.Transparent)
+                            .combinedClickable(
+                                onClick = {
+                                    selectedIdx = idx
+                                    markReadIfNeeded(thread)
+                                },
+                                onLongClick = { actionMenuThread = thread }
+                            )
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = if (isSel) "> " else "  ",
-                                color = TuiColors.TextAccent
+                                 color = TuiColors.TextAccent
                             )
                             Text(
                                 text = thread.address,
-                                color = if (isSel) TuiColors.TextAccent else TuiColors.TextMuted,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                 color = if (isSel) TuiColors.TextAccent else TuiColors.TextMuted,
+                                 fontSize = 12.sp,
+                                 maxLines = 1,
+                                 overflow = TextOverflow.Ellipsis,
+                                 modifier = Modifier.weight(1f)
                             )
+                            if (thread.unreadCount > 0) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "${thread.unreadCount}",
+                                     color = if (thread.isMuted) TuiColors.TextMuted else TuiColors.TextAccent,
+                                     fontSize = 12.sp
+                                )
+                            } else if (thread.isMuted) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "×",
+                                     color = TuiColors.TextMuted,
+                                     fontSize = 11.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -310,16 +378,16 @@ fun SmsScreen(
                 )
                 Column(
                     modifier = Modifier
-                        .weight(0.65f)
-                        .fillMaxHeight()
+                    .weight(0.65f)
+                    .fillMaxHeight()
                 ) {
                     LazyColumn(
                         state = messagesListState,
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(8.dp),
+                               verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         itemsIndexed(msgs, key = { _, m -> m.id }) { _, msg ->
                             val dir = if (msg.isIncoming) "←" else "→"
@@ -354,34 +422,34 @@ fun SmsScreen(
 
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(TuiColors.Surface)
-                                    .border(
-                                        1.dp,
-                                        if (msg.isIncoming) TuiColors.Border else TuiColors.Accent
-                                    )
-                                    .padding(8.dp)
+                                .fillMaxWidth()
+                                .background(TuiColors.Surface)
+                                .border(
+                                    1.dp,
+                                    if (msg.isIncoming) TuiColors.Border else TuiColors.Accent
+                                )
+                                .padding(8.dp)
                             ) {
                                 Text(
                                     text = "[$dir $timeStr]",
-                                    color = if (msg.isIncoming) TuiColors.TextMuted else TuiColors.TextAccent,
-                                    fontSize = 11.sp
+                                     color = if (msg.isIncoming) TuiColors.TextMuted else TuiColors.TextAccent,
+                                     fontSize = 11.sp
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = annotatedBody,
-                                    style = TextStyle(
-                                        fontFamily = TuiThemeState.fontFamily,
-                                        color = TuiColors.TextPrimary,
-                                        fontSize = 13.sp
-                                    )
+                                     style = TextStyle(
+                                         fontFamily = TuiThemeState.fontFamily,
+                                         color = TuiColors.TextPrimary,
+                                         fontSize = 13.sp
+                                     )
                                 )
                                 if (copiedMessageId == msg.id) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = "скопировано",
-                                        color = TuiColors.TextAccent,
-                                        fontSize = 11.sp
+                                         color = TuiColors.TextAccent,
+                                         fontSize = 11.sp
                                     )
                                 }
                             }
@@ -391,11 +459,11 @@ fun SmsScreen(
                     if (activeThread != null) {
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(6.dp)
-                                .background(TuiColors.Surface)
-                                .border(1.dp, TuiColors.Border)
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .fillMaxWidth()
+                            .padding(6.dp)
+                            .background(TuiColors.Surface)
+                            .border(1.dp, TuiColors.Border)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(text = "> ", color = TuiColors.TextAccent)
@@ -403,8 +471,8 @@ fun SmsScreen(
                                 if (replyText.isEmpty()) {
                                     Text(
                                         text = "ответить...",
-                                        color = TuiColors.TextMuted,
-                                        fontSize = 13.sp
+                                         color = TuiColors.TextMuted,
+                                         fontSize = 13.sp
                                     )
                                 }
                                 BasicTextField(
@@ -417,18 +485,19 @@ fun SmsScreen(
                                         color = TuiColors.TextPrimary
                                     ),
                                     cursorBrush = SolidColor(TuiColors.Accent),
-                                    modifier = Modifier.fillMaxWidth()
+                                               modifier = Modifier.fillMaxWidth()
                                 )
                             }
                             Text(
                                 text = " [ → ]",
-                                color = TuiColors.Accent,
-                                modifier = Modifier.clickable {
-                                    if (smsRepo.sendSms(activeThread.address, replyText)) {
-                                        replyText = ""
-                                        refreshTick += 1
-                                    }
-                                }
+                                 color = TuiColors.Accent,
+                                 modifier = Modifier.clickable {
+                                     if (smsRepo.sendSms(activeThread.address, replyText)) {
+                                         replyText = ""
+                                         markReadIfNeeded(activeThread)
+                                         refreshTick += 1
+                                     }
+                                 }
                             )
                         }
                     }
@@ -447,41 +516,111 @@ fun SmsScreen(
         }
     }
 
+    actionMenuThread?.let { tr ->
+        Dialog(onDismissRequest = { actionMenuThread = null }) {
+            Column(
+                modifier = Modifier
+                .fillMaxWidth()
+                .background(TuiColors.Background)
+                .border(1.dp, TuiColors.Accent)
+                .padding(14.dp)
+            ) {
+                Text(
+                    text = "[ ${tr.address} ]",
+                     color = TuiColors.Accent,
+                     maxLines = 1,
+                     overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier
+                    .fillMaxWidth()
+                    .background(TuiColors.Surface)
+                    .border(1.dp, TuiColors.Border)
+                    .clickable {
+                        smsRepo.toggleThreadMuted(tr.threadId)
+                        actionMenuThread = null
+                        refreshTick += 1
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (tr.isMuted) "[ 🔔 ВКЛ. УВЕДОМЛЕНИЯ ]" else "[ 🔇 ЗАГЛУШИТЬ ]",
+                         color = TuiColors.TextPrimary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                    .fillMaxWidth()
+                    .background(TuiColors.Surface)
+                    .border(1.dp, TuiColors.Border)
+                    .clickable {
+                        actionMenuThread = null
+                        deletingThread = tr
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = "[ × УДАЛИТЬ ]", color = TuiColors.Accent)
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Text(
+                        text = "[ ОТМЕНА ]",
+                         color = TuiColors.TextMuted,
+                         modifier = Modifier
+                         .clickable { actionMenuThread = null }
+                         .padding(8.dp)
+                    )
+                }
+            }
+        }
+    }
+
     deletingThread?.let { tr ->
         Dialog(onDismissRequest = { deletingThread = null }) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
+                .fillMaxWidth()
+                .background(TuiColors.Background)
+                .border(1.dp, TuiColors.Accent)
+                .padding(14.dp)
             ) {
                 Text(text = "[ УДАЛЕНИЕ ЧАТА ]", color = TuiColors.Accent)
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "Удалить чат «${tr.address}» и всю его историю из телефона?",
-                    color = TuiColors.TextPrimary
+                     color = TuiColors.TextPrimary
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Text(
                         text = "[ ОТМЕНА ]",
-                        color = TuiColors.TextMuted,
-                        modifier = Modifier
-                            .clickable { deletingThread = null }
-                            .padding(8.dp)
+                         color = TuiColors.TextMuted,
+                         modifier = Modifier
+                         .clickable { deletingThread = null }
+                         .padding(8.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "[ УДАЛИТЬ ]",
-                        color = TuiColors.Accent,
-                        modifier = Modifier
-                            .clickable {
-                                smsRepo.deleteThread(tr.threadId)
-                                deletingThread = null
-                                refreshTick += 1
-                            }
-                            .padding(8.dp)
+                         color = TuiColors.Accent,
+                         modifier = Modifier
+                         .clickable {
+                             smsRepo.deleteThread(tr.threadId)
+                             deletingThread = null
+                             refreshTick += 1
+                         }
+                         .padding(8.dp)
                     )
                 }
             }

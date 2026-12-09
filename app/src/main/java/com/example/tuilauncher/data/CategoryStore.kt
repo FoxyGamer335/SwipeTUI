@@ -17,12 +17,14 @@ enum class MainSection(val id: String, val title: String, val symbol: String) {
     APPS("apps", "Приложения", "⌘"),
     FILES("files", "Файлы", "📁"),
     SMS("sms", "СМС", "✉"),
+    MEDIA("media", "Медиа", "🎵"),
     SETTINGS("settings", "Настройки", "⚙")
 }
 
 enum class BuiltinApp(val id: String, val title: String, val symbol: String) {
     FILES("files", "Файлы", "📁"),
-    SMS("sms", "СМС", "✉")
+    SMS("sms", "СМС", "✉"),
+    MEDIA("media", "Медиа", "🎵")
 }
 
 enum class AppViewMode(val id: String, val title: String) {
@@ -182,9 +184,24 @@ class CategoryStore(context: Context) {
     }
 
     fun loadEnabledBuiltins(): Set<BuiltinApp> {
+        val allIds = BuiltinApp.entries.map { it.id }.toSet()
         val saved = prefs.getStringSet(KEY_ENABLED_BUILTINS, null)
-            ?: return BuiltinApp.entries.toSet()
-        return BuiltinApp.entries.filter { it.id in saved }.toSet()
+            ?: return BuiltinApp.entries.toSet().also {
+                prefs.edit().putStringSet(KEY_KNOWN_BUILTINS, allIds).apply()
+            }
+        val known = prefs.getStringSet(KEY_KNOWN_BUILTINS, null) ?: setOf("files", "sms")
+        val newlyAdded = allIds - known
+        val merged = if (newlyAdded.isNotEmpty()) {
+            val updated = saved + newlyAdded
+            prefs.edit()
+                .putStringSet(KEY_ENABLED_BUILTINS, updated)
+                .putStringSet(KEY_KNOWN_BUILTINS, allIds)
+                .apply()
+            updated
+        } else {
+            saved
+        }
+        return BuiltinApp.entries.filter { it.id in merged }.toSet()
     }
 
     fun saveEnabledBuiltins(set: Set<BuiltinApp>) {
@@ -220,6 +237,7 @@ class CategoryStore(context: Context) {
         private const val KEY_ENABLED_SECTIONS = "enabled_sections_v3"
         private const val KEY_BUILTINS_GLOBAL = "builtins_global_v1"
         private const val KEY_ENABLED_BUILTINS = "enabled_builtins_v1"
+        private const val KEY_KNOWN_BUILTINS = "known_builtins_v1"
 
         fun effectiveCategoriesFor(
             app: AppInfo,

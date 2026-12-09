@@ -178,7 +178,7 @@ fun SettingsScreen(
                         SettingsTab.PANEL -> {
                             Text("Категории панели:", color = TuiColors.TextMuted)
                             Spacer(modifier = Modifier.height(6.dp))
-                            MainSection.entries.filter { it != MainSection.SETTINGS && it != MainSection.FILES && it != MainSection.SMS }.forEach { section ->
+                            MainSection.entries.filter { it != MainSection.SETTINGS && it != MainSection.FILES && it != MainSection.SMS && it != MainSection.MEDIA }.forEach { section ->
                                 val enabled = section in enabledSections
                                 Row(
                                     modifier = Modifier

@@ -55,6 +55,8 @@ fun LauncherRoot(
     appWidgetManager: AppWidgetManager,
     fileRepo: FileRepository,
     smsRepo: SmsRepository,
+    mediaRepo: MediaRepository,
+    mediaController: MediaPlaybackController,
     safRoots: List<SafRoot>,
     onAppClick: (AppInfo) -> Unit,
     onUpdateAppCategories: (String, Set<String>?) -> Unit,
@@ -88,13 +90,16 @@ fun LauncherRoot(
     onRemoveWidget: (WidgetEntry) -> Unit,
     onPickSafFolder: () -> Unit,
     onRemoveSafRoot: (String) -> Unit,
-    onSaveNote: (String) -> Unit
+    onSaveNote: (String) -> Unit,
+    openSmsRequestTick: Int = 0,
+    openSmsThreadId: Long? = null
 ) {
     val visibleSections = remember(enabledSections, builtinsGlobalEnabled, enabledBuiltins) {
         MainSection.entries.filter { sec ->
             when (sec) {
                 MainSection.FILES -> builtinsGlobalEnabled && (BuiltinApp.FILES in enabledBuiltins)
                 MainSection.SMS -> builtinsGlobalEnabled && (BuiltinApp.SMS in enabledBuiltins)
+                MainSection.MEDIA -> builtinsGlobalEnabled && (BuiltinApp.MEDIA in enabledBuiltins)
                 else -> sec in enabledSections
             }
         }
@@ -102,6 +107,13 @@ fun LauncherRoot(
 
     var activeSection by remember { mutableStateOf(MainSection.APPS) }
     var isDrawerOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openSmsRequestTick) {
+        if (openSmsRequestTick > 0 && MainSection.SMS in visibleSections) {
+            activeSection = MainSection.SMS
+            isDrawerOpen = false
+        }
+    }
 
     if (activeSection !in visibleSections && visibleSections.isNotEmpty()) {
         activeSection = visibleSections.first()
@@ -214,6 +226,22 @@ fun LauncherRoot(
                 )
                 MainSection.SMS -> SmsScreen(
                     smsRepo = smsRepo,
+                    leftHandedMode = leftHandedMode,
+                    invertCategorySwipe = invertCategorySwipe,
+                    multiCategorySwipe = multiCategorySwipe,
+                    categorySwipeStepDp = categorySwipeStepDp,
+                    initialThreadId = openSmsThreadId,
+                    openRequestTick = openSmsRequestTick
+                )
+                MainSection.MEDIA -> MediaScreen(
+                    mediaRepo = mediaRepo,
+                    mediaController = mediaController,
+                    fileRepo = fileRepo,
+                    safRoots = safRoots,
+                    onPickSafFolder = onPickSafFolder,
+                    onRemoveSafRoot = onRemoveSafRoot,
+                    filesViewMode = filesViewMode,
+                    filesItemSize = filesItemSize,
                     leftHandedMode = leftHandedMode,
                     invertCategorySwipe = invertCategorySwipe,
                     multiCategorySwipe = multiCategorySwipe,

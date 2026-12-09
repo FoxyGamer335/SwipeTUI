@@ -49,6 +49,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.tuilauncher.data.*
+import com.example.tuilauncher.ui.components.rememberTuiSelectionState
+import com.example.tuilauncher.ui.components.tuiSelectionGestures
 import com.example.tuilauncher.ui.theme.TuiColors
 import kotlinx.coroutines.launch
 import java.io.File
@@ -74,7 +76,10 @@ fun FileManagerScreen(
     categorySwipeStepDp: Float,
     safRoots: List<SafRoot>,
     onPickSafFolder: () -> Unit,
-    onRemoveSafRoot: (String) -> Unit
+    onRemoveSafRoot: (String) -> Unit,
+    pickerModeTitle: String? = null,
+    onPickFolderConfirm: ((FileLocation) -> Unit)? = null,
+    onPickFolderCancel: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -107,8 +112,7 @@ fun FileManagerScreen(
     var showEmptyMenu by remember { mutableStateOf(false) }
     var creatingIsDir by remember { mutableStateOf<Boolean?>(null) }
 
-    var isSelectionMode by remember { mutableStateOf(false) }
-    var selectedIndex by remember { mutableIntStateOf(0) }
+
 
     val hasAllFiles = remember(location, refreshTick) { fileRepo.hasAllFilesAccess() }
     var wasAllFiles by remember { mutableStateOf(hasAllFiles) }
@@ -305,21 +309,13 @@ fun FileManagerScreen(
         }
     }
 
-    LaunchedEffect(location, currentItems.size) {
-        isSelectionMode = false
-        selectedIndex = 0
-    }
-
-    LaunchedEffect(isSelectionMode, selectedIndex, filesViewMode) {
-        if (isSelectionMode && currentItems.isNotEmpty()) {
-            val idx = selectedIndex.coerceIn(0, currentItems.lastIndex)
-            if (filesViewMode == AppViewMode.GRID) {
-                filesGridState.animateScrollToItem(idx)
-            } else {
-                filesListState.animateScrollToItem(idx)
-            }
-        }
-    }
+    val selection = rememberTuiSelectionState(
+        itemCount = currentItems.size,
+        viewMode = filesViewMode,
+        listState = filesListState,
+        gridState = filesGridState,
+        resetKey = location
+    )
 
     val canGoBack = when (val loc = location) {
         is FileLocation.Local -> loc.path != localRoot
@@ -350,9 +346,9 @@ fun FileManagerScreen(
         }
     }
 
-    BackHandler(enabled = isSelectionMode || canGoBack) {
-        if (isSelectionMode) {
-            isSelectionMode = false
+    BackHandler(enabled = selection.isSelectionMode || canGoBack) {
+        if (selection.isSelectionMode) {
+            selection.exit()
         } else {
             goBack()
         }
@@ -378,14 +374,12 @@ fun FileManagerScreen(
                     )
                 }
             }
-        } else if (movingNode == null) {
-            fileRepo.openFile(node)
+        } else if (movingNode == null && pickerModeTitle == null) {
+            if (pickerModeTitle == null) fileRepo.openFile(node)
         }
     }
 
     val curLocation by rememberUpdatedState(location)
-    val curItems by rememberUpdatedState(currentItems)
-    val curSelectionMode by rememberUpdatedState(isSelectionMode)
     val curParentEntries by rememberUpdatedState(parentEntries)
     val curInvert by rememberUpdatedState(invertCategorySwipe)
     val curMulti by rememberUpdatedState(multiCategorySwipe)
@@ -559,103 +553,20 @@ fun FileManagerScreen(
                 val filesGestureModifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        var horizSum = 0f
-                        var handled = false
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                horizSum = 0f
-                                handled = false
-                            },
-                            onHorizontalDrag = { _, dragAmount ->
-                                if (curSelectionMode || handled) return@detectHorizontalDragGestures
-                                horizSum += dragAmount
-                                if (abs(horizSum) > 45f && curItems.isNotEmpty()) {
-                                    selectedIndex = if (filesViewMode == AppViewMode.GRID) {
-                                        val base = filesGridState.firstVisibleItemIndex
-                                        val offset = filesGridState.firstVisibleItemScrollOffset
-                                        val idx = if (offset > 20) base + columns else base
-                                        idx.coerceIn(0, curItems.lastIndex)
-                                    } else {
-                                        val base = filesListState.firstVisibleItemIndex
-                                        val offset = filesListState.firstVisibleItemScrollOffset
-                                        val idx = if (offset > 20) base + 1 else base
-                                        idx.coerceIn(0, curItems.lastIndex)
-                                    }
-                                    isSelectionMode = true
-                                    handled = true
-                                }
-                            }
-                        )
-                    }
-                    .pointerInput(isSelectionMode, movingNode) {
-                        if (!isSelectionMode) {
-                            detectTapGestures(
-                                onLongPress = {
-                                    if (movingNode == null) showEmptyMenu = true
-                                }
-                            )
+                    .tuiSelectionGestures(
+                        state = selection,
+                        itemCount = currentItems.size,
+                        viewMode = filesViewMode,
+                        columns = columns,
+                        listState = filesListState,
+                        gridState = filesGridState,
+                        onActivateSelected = { idx ->
+                            currentItems.getOrNull(idx)?.let(openNode)
+                        },
+                        onEmptyLongPress = {
+                            if (movingNode == null && pickerModeTitle == null) showEmptyMenu = true
                         }
-                    }
-                    .pointerInput(isSelectionMode, filesViewMode, columns, currentItems) {
-                        if (isSelectionMode) {
-                            detectTapGestures(
-                                onTap = { isSelectionMode = false },
-                                onDoubleTap = {
-                                    currentItems.getOrNull(selectedIndex)?.let(openNode)
-                                }
-                            )
-                        }
-                    }
-                    .pointerInput(isSelectionMode, filesViewMode, columns, currentItems) {
-                        if (isSelectionMode && currentItems.isNotEmpty()) {
-                            var totalDx = 0f
-                            var totalDy = 0f
-                            var stepped = false
-                            val thresholdPx = 42f
-                            detectDragGestures(
-                                onDragStart = {
-                                    totalDx = 0f
-                                    totalDy = 0f
-                                    stepped = false
-                                },
-                                onDrag = { _, dragAmount ->
-                                    if (stepped) return@detectDragGestures
-                                    totalDx += dragAmount.x
-                                    totalDy += dragAmount.y
-                                    val last = currentItems.lastIndex
-
-                                    if (filesViewMode == AppViewMode.GRID) {
-                                        if (abs(totalDx) > thresholdPx || abs(totalDy) > thresholdPx) {
-                                            if (abs(totalDx) >= abs(totalDy)) {
-                                                selectedIndex = if (totalDx > 0f) {
-                                                    (selectedIndex + 1).coerceAtMost(last)
-                                                } else {
-                                                    (selectedIndex - 1).coerceAtLeast(0)
-                                                }
-                                            } else {
-                                                selectedIndex = if (totalDy > 0f) {
-                                                    (selectedIndex + columns).coerceAtMost(last)
-                                                } else {
-                                                    (selectedIndex - columns).coerceAtLeast(0)
-                                                }
-                                            }
-                                            stepped = true
-                                        }
-                                    } else {
-                                        if (abs(totalDy) > thresholdPx) {
-                                            selectedIndex = if (totalDy > 0f) {
-                                                (selectedIndex + 1).coerceAtMost(last)
-                                            } else {
-                                                (selectedIndex - 1).coerceAtLeast(0)
-                                            }
-                                            stepped = true
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                    }
+                    )
 
                 Column(
                     modifier = Modifier
@@ -690,19 +601,19 @@ fun FileManagerScreen(
                             if (filesViewMode == AppViewMode.LIST) {
                                 LazyColumn(
                                     state = filesListState,
-                                    userScrollEnabled = !isSelectionMode,
+                                    userScrollEnabled = !selection.isSelectionMode,
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .padding(vertical = 6.dp)
                                 ) {
                                     itemsIndexed(animItems) { index, node ->
-                                        val isHighlighted = isSelectionMode && index == selectedIndex
+                                        val isHighlighted = selection.isSelectionMode && index == selection.selectedIndex
                                         val icon = fileIconFor(node)
-                                        val rowMod = if (!isSelectionMode) {
+                                        val rowMod = if (!selection.isSelectionMode) {
                                             Modifier.combinedClickable(
                                                 onClick = { openNode(node) },
                                                 onLongClick = {
-                                                    if (movingNode == null) {
+                                                    if (movingNode == null && pickerModeTitle == null) {
                                                         menuNode = node
                                                     }
                                                 }
@@ -752,7 +663,7 @@ fun FileManagerScreen(
 
                                 LazyVerticalGrid(
                                     state = filesGridState,
-                                    userScrollEnabled = !isSelectionMode,
+                                    userScrollEnabled = !selection.isSelectionMode,
                                     columns = GridCells.Fixed(columns),
                                     contentPadding = PaddingValues(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -760,13 +671,13 @@ fun FileManagerScreen(
                                     modifier = Modifier.fillMaxSize()
                                 ) {
                                     itemsIndexed(animItems) { index, node ->
-                                        val isHighlighted = isSelectionMode && index == selectedIndex
+                                        val isHighlighted = selection.isSelectionMode && index == selection.selectedIndex
                                         val icon = fileIconFor(node)
-                                        val tileMod = if (!isSelectionMode) {
+                                        val tileMod = if (!selection.isSelectionMode) {
                                             Modifier.combinedClickable(
                                                 onClick = { openNode(node) },
                                                 onLongClick = {
-                                                    if (movingNode == null) {
+                                                    if (movingNode == null && pickerModeTitle == null) {
                                                         menuNode = node
                                                     }
                                                 }
@@ -845,6 +756,44 @@ fun FileManagerScreen(
                                             }
                                             movingNode = null
                                         }
+                                        .padding(6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (pickerModeTitle != null && movingNode == null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(TuiColors.Surface)
+                                .border(1.dp, TuiColors.Accent)
+                                .padding(8.dp)
+                        ) {
+                            Text(
+                                text = pickerModeTitle,
+                                color = TuiColors.TextAccent,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "[ ОТМЕНА ]",
+                                    color = TuiColors.TextMuted,
+                                    modifier = Modifier
+                                        .clickable { onPickFolderCancel?.invoke() }
+                                        .padding(6.dp)
+                                )
+                                Text(
+                                    text = "[ ПОДТВЕРДИТЬ ]",
+                                    color = TuiColors.Accent,
+                                    modifier = Modifier
+                                        .clickable { onPickFolderConfirm?.invoke(curLocation) }
                                         .padding(6.dp)
                                 )
                             }
@@ -1194,4 +1143,38 @@ private fun fileIconFor(node: FileNode): String {
         "sh", "fish", "bash", "py", "kt", "kts", "java", "rs", "c", "cpp", "h", "js", "ts", "html", "css" -> "📝"
         else -> "📄"
     }
+}
+
+@Composable
+fun TuiFolderPicker(
+    title: String,
+    fileRepo: FileRepository,
+    filesViewMode: AppViewMode,
+    itemSize: AppItemSize,
+    leftHandedMode: Boolean,
+    invertCategorySwipe: Boolean,
+    multiCategorySwipe: Boolean,
+    categorySwipeStepDp: Float,
+    safRoots: List<SafRoot>,
+    onPickSafFolder: () -> Unit,
+    onRemoveSafRoot: (String) -> Unit,
+    onConfirm: (FileLocation) -> Unit,
+    onCancel: () -> Unit
+) {
+    BackHandler(enabled = true) { onCancel() }
+    FileManagerScreen(
+        fileRepo = fileRepo,
+        filesViewMode = filesViewMode,
+        itemSize = itemSize,
+        leftHandedMode = leftHandedMode,
+        invertCategorySwipe = invertCategorySwipe,
+        multiCategorySwipe = multiCategorySwipe,
+        categorySwipeStepDp = categorySwipeStepDp,
+        safRoots = safRoots,
+        onPickSafFolder = onPickSafFolder,
+        onRemoveSafRoot = onRemoveSafRoot,
+        pickerModeTitle = title,
+        onPickFolderConfirm = onConfirm,
+        onPickFolderCancel = onCancel
+    )
 }

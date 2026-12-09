@@ -26,11 +26,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var themeStore: ThemeStore
     private lateinit var fileRepo: FileRepository
     private lateinit var smsRepo: SmsRepository
+    private lateinit var mediaRepo: MediaRepository
+    private lateinit var mediaController: MediaPlaybackController
 
     private var widgetsState by mutableStateOf<List<WidgetEntry>>(emptyList())
     private var widgetTileSizeDp by mutableFloatStateOf(88f)
     private var pendingWidgetSlot = listOf(0, 0, 2, 2)
     private var safRootsState by mutableStateOf<List<SafRoot>>(emptyList())
+    private var openSmsRequestTick by mutableIntStateOf(0)
+    private var openSmsThreadId by mutableStateOf<Long?>(null)
 
     private val bindWidgetLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -105,10 +109,13 @@ class MainActivity : ComponentActivity() {
         themeStore = ThemeStore(applicationContext)
         fileRepo = FileRepository(applicationContext)
         smsRepo = SmsRepository(applicationContext)
+        mediaRepo = MediaRepository(applicationContext)
+        mediaController = MediaPlaybackController(applicationContext)
         safRootsState = fileRepo.loadSafRoots()
         themeStore.loadIntoState()
         widgetsState = widgetStore.loadWidgets()
         widgetTileSizeDp = widgetStore.loadTileSizeDp()
+        handleSmsIntent(intent)
 
         setContent {
             val apps = remember { appRepo.loadLaunchableApps() }
@@ -155,6 +162,8 @@ class MainActivity : ComponentActivity() {
                     appWidgetManager = appWidgetManager,
                     fileRepo = fileRepo,
                     smsRepo = smsRepo,
+                    mediaRepo = mediaRepo,
+                    mediaController = mediaController,
                     safRoots = safRootsState,
                     onAppClick = { app -> appRepo.launchApp(app.packageName) },
                     onUpdateAppCategories = { pkg, cats ->
@@ -281,9 +290,25 @@ class MainActivity : ComponentActivity() {
                     onSaveNote = { text ->
                         noteText = text
                         widgetStore.saveNote(text)
-                    }
+                    },
+                    openSmsRequestTick = openSmsRequestTick,
+                    openSmsThreadId = openSmsThreadId
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSmsIntent(intent)
+    }
+
+    private fun handleSmsIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra("open_sms", false) == true) {
+            openSmsThreadId = intent.getLongExtra("sms_thread_id", -1L).takeIf { it > 0L }
+            openSmsRequestTick += 1
+            intent.removeExtra("open_sms")
         }
     }
 
@@ -295,6 +320,11 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         runCatching { appWidgetHost.stopListening() }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        mediaController.release()
     }
 
     @Deprecated("Required for AppWidgetHost configure callback")
