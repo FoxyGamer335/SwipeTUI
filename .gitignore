@@ -33,3 +33,8 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Local SDK & IDE
+android-sdk/
+.vscode/
+app/build/
