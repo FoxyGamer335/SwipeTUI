@@ -9,6 +9,8 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -58,6 +60,8 @@ enum class RepeatMode(val label: String) {
 
 class MediaPlaybackController(private val context: Context) {
     private var player: MediaPlayer? = null
+    private val idleHandler = Handler(Looper.getMainLooper())
+    private val idleRunnable = Runnable { closeAndUnload() }
 
     var currentTrack by mutableStateOf<MediaTrack?>(null)
         private set
@@ -86,7 +90,19 @@ class MediaPlaybackController(private val context: Context) {
         startTrack(track)
     }
 
+    private fun scheduleIdleClose() {
+        idleHandler.removeCallbacks(idleRunnable)
+        if (currentTrack != null && !isPlaying) {
+            idleHandler.postDelayed(idleRunnable, 10L * 60L * 1000L)
+        }
+    }
+
+    private fun cancelIdleClose() {
+        idleHandler.removeCallbacks(idleRunnable)
+    }
+
     private fun startTrack(track: MediaTrack) {
+        cancelIdleClose()
         releasePlayer()
         val mp = MediaPlayer().apply {
             setAudioAttributes(
@@ -131,7 +147,9 @@ class MediaPlaybackController(private val context: Context) {
             if (mp.isPlaying) {
                 mp.pause()
                 isPlaying = false
+                scheduleIdleClose()
             } else {
+                cancelIdleClose()
                 mp.start()
                 isPlaying = true
             }
@@ -151,6 +169,7 @@ class MediaPlaybackController(private val context: Context) {
                 } else {
                     positionMs = 0L
                     runCatching { player?.seekTo(0) }
+                    scheduleIdleClose()
                 }
             }
         }
@@ -217,9 +236,17 @@ class MediaPlaybackController(private val context: Context) {
         isPlaying = false
     }
 
-    fun release() {
+    fun closeAndUnload() {
+        cancelIdleClose()
         releasePlayer()
         currentTrack = null
+        positionMs = 0L
+        durationMs = 0L
+        playlist = emptyList()
+    }
+
+    fun release() {
+        closeAndUnload()
     }
 }
 

@@ -539,192 +539,11 @@ fun MediaScreen(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Top Media Control Panel
-                    val durMs = mediaController.durationMs.coerceAtLeast(1L)
-                    val posMs = mediaController.positionMs.coerceIn(0L, durMs)
-                    var isScrubbing by remember { mutableStateOf(false) }
-                    var scrubFraction by remember { mutableFloatStateOf(0f) }
-                    val sliderVal = if (isScrubbing) scrubFraction else (posMs.toFloat() / durMs.toFloat())
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, TuiColors.Border)
-                            .padding(8.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(TuiColors.Surface)
-                                .border(1.dp, TuiColors.Border)
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = activeTrack?.title ?: "Выберите медиафайл",
-                                color = if (activeTrack != null) TuiColors.TextAccent else TuiColors.TextMuted,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
-                            )
-                            if (activeTrack != null) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                val sub = buildString {
-                                    if (activeTrack.artist.isNotBlank()) {
-                                        append(activeTrack.artist)
-                                        append(" • ")
-                                    }
-                                    append(formatDuration(posMs))
-                                    append(" / ")
-                                    append(formatDuration(durMs))
-                                }
-                                Text(
-                                    text = sub,
-                                    color = TuiColors.TextMuted,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Slider(
-                            value = sliderVal.coerceIn(0f, 1f),
-                            onValueChange = {
-                                isScrubbing = true
-                                scrubFraction = it
-                            },
-                            onValueChangeFinished = {
-                                mediaController.seekTo((scrubFraction * durMs).toLong())
-                                isScrubbing = false
-                            },
-                            colors = SliderDefaults.colors(
-                                thumbColor = TuiColors.Accent,
-                                activeTrackColor = TuiColors.Accent,
-                                inactiveTrackColor = TuiColors.Border
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(32.dp)
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "|◀",
-                                color = TuiColors.TextPrimary,
-                                fontSize = 16.sp,
-                                modifier = Modifier
-                                    .border(1.dp, TuiColors.Border)
-                                    .clickable { mediaController.playPrevious() }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-
-                            Text(
-                                text = "◀◀",
-                                color = TuiColors.TextPrimary,
-                                fontSize = 15.sp,
-                                modifier = Modifier
-                                    .pointerInput(Unit) {
-                                        detectTapGestures(
-                                            onPress = {
-                                                var held = false
-                                                val job = scope.launch {
-                                                    delay(260L)
-                                                    held = true
-                                                    while (true) {
-                                                        mediaController.seekBy(-5000L)
-                                                        delay(180L)
-                                                    }
-                                                }
-                                                val released = tryAwaitRelease()
-                                                job.cancel()
-                                                if (released && !held) {
-                                                    mediaController.seekBy(-5000L)
-                                                }
-                                            }
-                                        )
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(TuiColors.Surface)
-                                    .border(1.dp, TuiColors.Accent, CircleShape)
-                                    .clickable { mediaController.togglePlayPause(filteredTracks) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (mediaController.isPlaying) "⏸" else "▶",
-                                    color = TuiColors.Accent,
-                                    fontSize = 16.sp
-                                )
-                            }
-
-                            Text(
-                                text = "▶▶",
-                                color = TuiColors.TextPrimary,
-                                fontSize = 15.sp,
-                                modifier = Modifier
-                                    .pointerInput(Unit) {
-                                        detectTapGestures(
-                                            onPress = {
-                                                var held = false
-                                                val job = scope.launch {
-                                                    delay(260L)
-                                                    held = true
-                                                    while (true) {
-                                                        mediaController.seekBy(5000L)
-                                                        delay(180L)
-                                                    }
-                                                }
-                                                val released = tryAwaitRelease()
-                                                job.cancel()
-                                                if (released && !held) {
-                                                    mediaController.seekBy(5000L)
-                                                }
-                                            }
-                                        )
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
-
-                            Text(
-                                text = "▶|",
-                                color = TuiColors.TextPrimary,
-                                fontSize = 16.sp,
-                                modifier = Modifier
-                                    .border(1.dp, TuiColors.Border)
-                                    .clickable { mediaController.playNext() }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-                        val rep = mediaController.repeatMode
-                        val repActive = rep != RepeatMode.NONE
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = "[ ↻ Повтор: ${rep.label} ]",
-                                color = if (repActive) TuiColors.TextAccent else TuiColors.TextMuted,
-                                fontSize = 11.sp,
-                                modifier = Modifier
-                                    .border(1.dp, if (repActive) TuiColors.Accent else TuiColors.Border)
-                                    .clickable { mediaController.cycleRepeatMode() }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+                    TuiMediaPlayerPanel(
+                        mediaController = mediaController,
+                        fallbackTracks = filteredTracks,
+                        showOuterBorder = true
+                    )
 
                 }
             }
@@ -1032,5 +851,244 @@ private fun formatDuration(ms: Long): String {
         String.format("%d:%02d:%02d", h, m, s)
     } else {
         String.format("%02d:%02d", m, s)
+    }
+}
+
+@Composable
+fun TuiMediaPlayerPanel(
+    mediaController: MediaPlaybackController,
+    fallbackTracks: List<MediaTrack> = emptyList(),
+    showOuterBorder: Boolean = true,
+    scalable: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
+    val activeTrack = mediaController.currentTrack
+    val durMs = mediaController.durationMs.coerceAtLeast(1L)
+    val posMs = mediaController.positionMs.coerceIn(0L, durMs)
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(0f) }
+    val sliderVal = if (isScrubbing) scrubFraction else (posMs.toFloat() / durMs.toFloat())
+
+    LaunchedEffect(mediaController.isPlaying) {
+        while (mediaController.isPlaying) {
+            mediaController.syncProgress()
+            delay(250L)
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (showOuterBorder) Modifier.border(1.dp, TuiColors.Border) else Modifier)
+            .padding(if (scalable) 4.dp else 8.dp)
+    ) {
+        val compactH = scalable && maxHeight < 130.dp
+        val ultraCompactH = scalable && maxHeight < 92.dp
+        val compactW = scalable && maxWidth < 210.dp
+        val showSeekButtons = !compactW
+        val showRepeatRow = !scalable || maxHeight >= 150.dp
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = if (scalable) Arrangement.SpaceBetween else Arrangement.Top
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(TuiColors.Surface)
+                    .border(1.dp, TuiColors.Border)
+                    .padding(
+                        horizontal = if (compactW) 6.dp else 10.dp,
+                        vertical = if (ultraCompactH) 3.dp else if (compactH) 5.dp else 10.dp
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = activeTrack?.title ?: "Выберите медиафайл",
+                    color = if (activeTrack != null) TuiColors.TextAccent else TuiColors.TextMuted,
+                    fontSize = if (ultraCompactH) 11.sp else if (compactH) 12.sp else 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                if (activeTrack != null && !ultraCompactH) {
+                    Spacer(modifier = Modifier.height(if (compactH) 2.dp else 4.dp))
+                    val sub = buildString {
+                        if (!compactW && activeTrack.artist.isNotBlank()) {
+                            append(activeTrack.artist)
+                            append(" • ")
+                        }
+                        append(formatDuration(posMs))
+                        append(" / ")
+                        append(formatDuration(durMs))
+                    }
+                    Text(
+                        text = sub,
+                        color = TuiColors.TextMuted,
+                        fontSize = if (compactH) 10.sp else 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Slider(
+                value = sliderVal.coerceIn(0f, 1f),
+                onValueChange = {
+                    isScrubbing = true
+                    scrubFraction = it
+                },
+                onValueChangeFinished = {
+                    mediaController.seekTo((scrubFraction * durMs).toLong())
+                    isScrubbing = false
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = TuiColors.Accent,
+                    activeTrackColor = TuiColors.Accent,
+                    inactiveTrackColor = TuiColors.Border
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (ultraCompactH) 22.dp else if (compactH) 26.dp else 32.dp)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val navFont = if (ultraCompactH || compactW) 13.sp else 16.sp
+                val navPadH = if (compactW) 5.dp else 8.dp
+                val navPadV = if (ultraCompactH) 3.dp else 6.dp
+
+                Text(
+                    text = "×",
+                    color = if (activeTrack != null) TuiColors.Accent else TuiColors.TextMuted,
+                    fontSize = navFont,
+                    modifier = Modifier
+                        .border(1.dp, if (activeTrack != null) TuiColors.Accent else TuiColors.Border)
+                        .clickable(enabled = activeTrack != null) { mediaController.closeAndUnload() }
+                        .padding(horizontal = navPadH, vertical = navPadV)
+                )
+
+                Text(
+                    text = "|◀",
+                    color = TuiColors.TextPrimary,
+                    fontSize = navFont,
+                    modifier = Modifier
+                        .border(1.dp, TuiColors.Border)
+                        .clickable { mediaController.playPrevious() }
+                        .padding(horizontal = navPadH, vertical = navPadV)
+                )
+
+                if (showSeekButtons) {
+                    Text(
+                        text = "◀◀",
+                        color = TuiColors.TextPrimary,
+                        fontSize = if (compactH) 13.sp else 15.sp,
+                        modifier = Modifier
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        var held = false
+                                        val job = scope.launch {
+                                            delay(260L)
+                                            held = true
+                                            while (true) {
+                                                mediaController.seekBy(-5000L)
+                                                delay(180L)
+                                            }
+                                        }
+                                        val released = tryAwaitRelease()
+                                        job.cancel()
+                                        if (released && !held) {
+                                            mediaController.seekBy(-5000L)
+                                        }
+                                    }
+                                )
+                            }
+                            .padding(horizontal = 8.dp, vertical = navPadV)
+                    )
+                }
+
+                val playCircleSize = if (ultraCompactH) 30.dp else if (compactH) 36.dp else 44.dp
+                Box(
+                    modifier = Modifier
+                        .size(playCircleSize)
+                        .clip(CircleShape)
+                        .background(TuiColors.Surface)
+                        .border(1.dp, TuiColors.Accent, CircleShape)
+                        .clickable { mediaController.togglePlayPause(fallbackTracks) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (mediaController.isPlaying) "⏸" else "▶",
+                        color = TuiColors.Accent,
+                        fontSize = if (ultraCompactH) 13.sp else 16.sp
+                    )
+                }
+
+                if (showSeekButtons) {
+                    Text(
+                        text = "▶▶",
+                        color = TuiColors.TextPrimary,
+                        fontSize = if (compactH) 13.sp else 15.sp,
+                        modifier = Modifier
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        var held = false
+                                        val job = scope.launch {
+                                            delay(260L)
+                                            held = true
+                                            while (true) {
+                                                mediaController.seekBy(5000L)
+                                                delay(180L)
+                                            }
+                                        }
+                                        val released = tryAwaitRelease()
+                                        job.cancel()
+                                        if (released && !held) {
+                                            mediaController.seekBy(5000L)
+                                        }
+                                    }
+                                )
+                            }
+                            .padding(horizontal = 8.dp, vertical = navPadV)
+                    )
+                }
+
+                Text(
+                    text = "▶|",
+                    color = TuiColors.TextPrimary,
+                    fontSize = navFont,
+                    modifier = Modifier
+                        .border(1.dp, TuiColors.Border)
+                        .clickable { mediaController.playNext() }
+                        .padding(horizontal = navPadH, vertical = navPadV)
+                )
+            }
+
+            if (showRepeatRow) {
+                Spacer(modifier = Modifier.height(if (compactH) 4.dp else 6.dp))
+                val rep = mediaController.repeatMode
+                val repActive = rep != RepeatMode.NONE
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "[ ↻ Повтор: ${rep.label} ]",
+                        color = if (repActive) TuiColors.TextAccent else TuiColors.TextMuted,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .border(1.dp, if (repActive) TuiColors.Accent else TuiColors.Border)
+                            .clickable { mediaController.cycleRepeatMode() }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
     }
 }

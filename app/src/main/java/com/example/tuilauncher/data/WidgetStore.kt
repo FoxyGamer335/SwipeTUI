@@ -8,7 +8,8 @@ import java.util.UUID
 enum class TuiWidgetType(val id: String, val title: String) {
     CLOCK("clock", "Часы"),
     BATTERY("battery", "Батарея"),
-    NOTE("note", "Заметка")
+    NOTE("note", "Заметка"),
+    MEDIA_PLAYER("media_player", "Медиаплеер")
 }
 
 sealed interface WidgetEntry {

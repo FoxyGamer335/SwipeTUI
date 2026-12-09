@@ -253,6 +253,8 @@ fun LauncherRoot(
                     noteText = noteText,
                     appWidgetHost = appWidgetHost,
                     appWidgetManager = appWidgetManager,
+                    mediaRepo = mediaRepo,
+                    mediaController = mediaController,
                     onAddBuiltInWidget = onAddBuiltInWidget,
                     onSelectAppWidgetProvider = onSelectAppWidgetProvider,
                     onUpdateWidgetLayout = onUpdateWidgetLayout,

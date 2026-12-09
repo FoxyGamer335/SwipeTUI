@@ -36,11 +36,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
+import com.example.tuilauncher.data.MediaPlaybackController
+import com.example.tuilauncher.data.MediaRepository
+import com.example.tuilauncher.data.MediaTrack
 import com.example.tuilauncher.data.TuiWidgetType
 import com.example.tuilauncher.data.WidgetEntry
 import com.example.tuilauncher.data.WidgetStore
 import com.example.tuilauncher.ui.theme.TuiColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -53,6 +58,8 @@ fun WidgetsScreen(
     noteText: String,
     appWidgetHost: AppWidgetHost,
     appWidgetManager: AppWidgetManager,
+    mediaRepo: MediaRepository,
+    mediaController: MediaPlaybackController,
     onAddBuiltInWidget: (type: TuiWidgetType, x: Int, y: Int, w: Int, h: Int) -> Unit,
     onSelectAppWidgetProvider: (info: AppWidgetProviderInfo, x: Int, y: Int, w: Int, h: Int) -> Unit,
     onUpdateWidgetLayout: (uid: String, x: Int, y: Int, colSpan: Int, rowSpan: Int) -> Unit,
@@ -165,6 +172,8 @@ fun WidgetsScreen(
                         noteText = noteText,
                         appWidgetHost = appWidgetHost,
                         appWidgetManager = appWidgetManager,
+                        mediaRepo = mediaRepo,
+                        mediaController = mediaController,
                         onLongPress = { editingUid = entry.uid },
                         onOpenNote = { showNoteDialog = true },
                         onUpdateLayout = { nx, ny, nw, nh ->
@@ -199,10 +208,17 @@ fun WidgetsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                val slot = WidgetStore.findFreeSlot(widgets, 2, 1, currentGridCols, currentGridRows)
+                                val prefW = if (type == TuiWidgetType.MEDIA_PLAYER) minOf(4, currentGridCols) else 2
+                                val prefH = if (type == TuiWidgetType.MEDIA_PLAYER) 2 else 1
+                                val slot = WidgetStore.findFreeSlot(widgets, prefW, prefH, currentGridCols, currentGridRows)
                                 if (slot != null) {
-                                    val w = if (WidgetStore.canPlace(widgets, null, slot.first, slot.second, 2, 1, currentGridCols, currentGridRows)) 2 else 1
-                                    onAddBuiltInWidget(type, slot.first, slot.second, w, 1)
+                                    var w = prefW
+                                    var h = prefH
+                                    if (!WidgetStore.canPlace(widgets, null, slot.first, slot.second, w, h, currentGridCols, currentGridRows)) {
+                                        w = if (WidgetStore.canPlace(widgets, null, slot.first, slot.second, 2, 1, currentGridCols, currentGridRows)) 2 else 1
+                                        h = 1
+                                    }
+                                    onAddBuiltInWidget(type, slot.first, slot.second, w, h)
                                 }
                                 showAddDialog = false
                             }
@@ -389,6 +405,8 @@ private fun WidgetGridItem(
     noteText: String,
     appWidgetHost: AppWidgetHost,
     appWidgetManager: AppWidgetManager,
+    mediaRepo: MediaRepository,
+    mediaController: MediaPlaybackController,
     onLongPress: () -> Unit,
     onOpenNote: () -> Unit,
     onUpdateLayout: (x: Int, y: Int, w: Int, h: Int) -> Unit,
@@ -512,6 +530,26 @@ private fun WidgetGridItem(
                                 fontSize = 12.sp,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            TuiWidgetType.MEDIA_PLAYER -> {
+                                var fallbackTracks by remember { mutableStateOf<List<MediaTrack>>(emptyList()) }
+                                LaunchedEffect(Unit) {
+                                    if (mediaController.playlist.isEmpty()) {
+                                        fallbackTracks = withContext(Dispatchers.IO) {
+                                            val startupId = mediaRepo.loadStartupFolderId()
+                                            val folder = mediaRepo.loadFolders().firstOrNull { it.id == startupId }
+                                                ?: mediaRepo.loadFolders().first()
+                                            mediaRepo.loadTracksForFolder(folder)
+                                        }
+                                    }
+                                }
+                                TuiMediaPlayerPanel(
+                                    mediaController = mediaController,
+                                    fallbackTracks = fallbackTracks,
+                                    showOuterBorder = false,
+                                    scalable = true,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
                     }
 
