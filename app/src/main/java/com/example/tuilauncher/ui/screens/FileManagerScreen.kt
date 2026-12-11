@@ -99,9 +99,20 @@ fun FileManagerScreen(
     var location by remember { mutableStateOf<FileLocation>(FileLocation.Local(localRoot)) }
     var navDirection by remember { mutableIntStateOf(1) }
 
+    var multiSelectedNodes by remember { mutableStateOf<Map<String, FileNode>>(emptyMap()) }
+    var showMultiMenu by remember { mutableStateOf(false) }
+    var deletingMultiNodes by remember { mutableStateOf<List<FileNode>>(emptyList()) }
+    var movingMultiNodes by remember { mutableStateOf<List<FileNode>>(emptyList()) }
+    var confirmingSafRemove by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    val nodeKey: (FileNode) -> String = { node ->
+        node.localPath ?: node.safDocId ?: node.name
+    }
+
     val navigateTo: (FileLocation, Int) -> Unit = { target, dir ->
         navDirection = dir
         location = target
+        multiSelectedNodes = emptyMap()
     }
 
     var menuNode by remember { mutableStateOf<FileNode?>(null) }
@@ -346,11 +357,19 @@ fun FileManagerScreen(
         }
     }
 
-    BackHandler(enabled = selection.isSelectionMode || canGoBack) {
-        if (selection.isSelectionMode) {
-            selection.exit()
-        } else {
-            goBack()
+    BackHandler(
+        enabled = selection.isSelectionMode ||
+            multiSelectedNodes.isNotEmpty() ||
+            movingMultiNodes.isNotEmpty() ||
+            movingNode != null ||
+            canGoBack
+    ) {
+        when {
+            selection.isSelectionMode -> selection.exit()
+            multiSelectedNodes.isNotEmpty() -> multiSelectedNodes = emptyMap()
+            movingMultiNodes.isNotEmpty() -> movingMultiNodes = emptyList()
+            movingNode != null -> movingNode = null
+            else -> goBack()
         }
     }
 
@@ -402,6 +421,16 @@ fun FileManagerScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            if (multiSelectedNodes.isNotEmpty()) {
+                Text(
+                    text = "[ ВЫБРАНО: ${multiSelectedNodes.size} × ]",
+                    color = TuiColors.Accent,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clickable { multiSelectedNodes = emptyMap() }
+                        .padding(horizontal = 6.dp)
+                )
+            }
             Text(
                 text = "[ + ПАПКА ПРИЛОЖ. ]",
                 color = TuiColors.TextAccent,
@@ -524,8 +553,8 @@ fun FileManagerScreen(
                                 .combinedClickable(
                                     onClick = { entry.onSelect() },
                                     onLongClick = {
-                                        if (movingNode == null && entry.safUriToRemove != null) {
-                                            onRemoveSafRoot(entry.safUriToRemove)
+                                        if (movingNode == null && movingMultiNodes.isEmpty() && entry.safUriToRemove != null) {
+                                            confirmingSafRemove = entry.label to entry.safUriToRemove
                                         }
                                     }
                                 )
@@ -607,14 +636,33 @@ fun FileManagerScreen(
                                         .padding(vertical = 6.dp)
                                 ) {
                                     itemsIndexed(animItems) { index, node ->
-                                        val isHighlighted = selection.isSelectionMode && index == selection.selectedIndex
+                                        val key = nodeKey(node)
+                                        val isMultiSelected = multiSelectedNodes.containsKey(key)
+                                        val isHighlighted = (selection.isSelectionMode && index == selection.selectedIndex) || isMultiSelected
                                         val icon = fileIconFor(node)
                                         val rowMod = if (!selection.isSelectionMode) {
                                             Modifier.combinedClickable(
-                                                onClick = { openNode(node) },
+                                                onClick = {
+                                                    if (multiSelectedNodes.isNotEmpty()) {
+                                                        multiSelectedNodes = if (isMultiSelected) {
+                                                            multiSelectedNodes - key
+                                                        } else {
+                                                            multiSelectedNodes + (key to node)
+                                                        }
+                                                    } else {
+                                                        openNode(node)
+                                                    }
+                                                },
                                                 onLongClick = {
-                                                    if (movingNode == null && pickerModeTitle == null) {
-                                                        menuNode = node
+                                                    if (movingNode == null && movingMultiNodes.isEmpty() && pickerModeTitle == null) {
+                                                        if (multiSelectedNodes.isNotEmpty()) {
+                                                            if (!isMultiSelected) {
+                                                                multiSelectedNodes = multiSelectedNodes + (key to node)
+                                                            }
+                                                            showMultiMenu = true
+                                                        } else {
+                                                            menuNode = node
+                                                        }
                                                     }
                                                 }
                                             )
@@ -671,14 +719,33 @@ fun FileManagerScreen(
                                     modifier = Modifier.fillMaxSize()
                                 ) {
                                     itemsIndexed(animItems) { index, node ->
-                                        val isHighlighted = selection.isSelectionMode && index == selection.selectedIndex
+                                        val key = nodeKey(node)
+                                        val isMultiSelected = multiSelectedNodes.containsKey(key)
+                                        val isHighlighted = (selection.isSelectionMode && index == selection.selectedIndex) || isMultiSelected
                                         val icon = fileIconFor(node)
                                         val tileMod = if (!selection.isSelectionMode) {
                                             Modifier.combinedClickable(
-                                                onClick = { openNode(node) },
+                                                onClick = {
+                                                    if (multiSelectedNodes.isNotEmpty()) {
+                                                        multiSelectedNodes = if (isMultiSelected) {
+                                                            multiSelectedNodes - key
+                                                        } else {
+                                                            multiSelectedNodes + (key to node)
+                                                        }
+                                                    } else {
+                                                        openNode(node)
+                                                    }
+                                                },
                                                 onLongClick = {
-                                                    if (movingNode == null && pickerModeTitle == null) {
-                                                        menuNode = node
+                                                    if (movingNode == null && movingMultiNodes.isEmpty() && pickerModeTitle == null) {
+                                                        if (multiSelectedNodes.isNotEmpty()) {
+                                                            if (!isMultiSelected) {
+                                                                multiSelectedNodes = multiSelectedNodes + (key to node)
+                                                            }
+                                                            showMultiMenu = true
+                                                        } else {
+                                                            menuNode = node
+                                                        }
                                                     }
                                                 }
                                             )
@@ -762,7 +829,56 @@ fun FileManagerScreen(
                         }
                     }
 
-                    if (pickerModeTitle != null && movingNode == null) {
+                    if (movingMultiNodes.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(TuiColors.Surface)
+                                .border(1.dp, TuiColors.Accent)
+                                .padding(8.dp)
+                        ) {
+                            Text(
+                                text = "Перемещение: ${movingMultiNodes.size} шт.",
+                                color = TuiColors.TextAccent,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "[ ОТМЕНА ]",
+                                    color = TuiColors.TextMuted,
+                                    modifier = Modifier
+                                        .clickable { movingMultiNodes = emptyList() }
+                                        .padding(6.dp)
+                                )
+                                Text(
+                                    text = "[ ПОДТВЕРДИТЬ ]",
+                                    color = TuiColors.Accent,
+                                    modifier = Modifier
+                                        .clickable {
+                                            var movedAny = false
+                                            movingMultiNodes.forEach { mv ->
+                                                if (fileRepo.moveNode(mv, curLocation)) {
+                                                    movedAny = true
+                                                }
+                                            }
+                                            if (movedAny) {
+                                                refreshTick += 1
+                                            }
+                                            movingMultiNodes = emptyList()
+                                        }
+                                        .padding(6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (pickerModeTitle != null && movingNode == null && movingMultiNodes.isEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -865,6 +981,17 @@ fun FileManagerScreen(
                         .padding(vertical = 10.dp)
                 )
                 Text(
+                    text = "> Выбрать",
+                    color = TuiColors.TextPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            menuNode = null
+                            multiSelectedNodes = mapOf(nodeKey(node) to node)
+                        }
+                        .padding(vertical = 10.dp)
+                )
+                Text(
                     text = "> Удалить",
                     color = TuiColors.TextMuted,
                     modifier = Modifier
@@ -875,6 +1002,150 @@ fun FileManagerScreen(
                         }
                         .padding(vertical = 10.dp)
                 )
+            }
+        }
+    }
+
+    if (showMultiMenu && multiSelectedNodes.isNotEmpty()) {
+        Dialog(onDismissRequest = { showMultiMenu = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(TuiColors.Background)
+                    .border(1.dp, TuiColors.Accent)
+                    .padding(14.dp)
+            ) {
+                Text(
+                    text = "[ ВЫБРАНО: ${multiSelectedNodes.size} ]",
+                    color = TuiColors.Accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "> Переместить (${multiSelectedNodes.size})",
+                    color = TuiColors.TextPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showMultiMenu = false
+                            movingMultiNodes = multiSelectedNodes.values.toList()
+                            multiSelectedNodes = emptyMap()
+                        }
+                        .padding(vertical = 10.dp)
+                )
+                Text(
+                    text = "> Удалить (${multiSelectedNodes.size})",
+                    color = TuiColors.TextMuted,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showMultiMenu = false
+                            deletingMultiNodes = multiSelectedNodes.values.toList()
+                        }
+                        .padding(vertical = 10.dp)
+                )
+                Text(
+                    text = "> Снять выделение",
+                    color = TuiColors.TextMuted,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showMultiMenu = false
+                            multiSelectedNodes = emptyMap()
+                        }
+                        .padding(vertical = 10.dp)
+                )
+            }
+        }
+    }
+
+    if (deletingMultiNodes.isNotEmpty()) {
+        Dialog(onDismissRequest = { deletingMultiNodes = emptyList() }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(TuiColors.Background)
+                    .border(1.dp, TuiColors.Accent)
+                    .padding(14.dp)
+            ) {
+                Text(text = "[ УДАЛЕНИЕ ]", color = TuiColors.Accent)
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Удалить выбранные (${deletingMultiNodes.size})?",
+                    color = TuiColors.TextPrimary
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text(
+                        text = "[ ОТМЕНА ]",
+                        color = TuiColors.TextMuted,
+                        modifier = Modifier
+                            .clickable { deletingMultiNodes = emptyList() }
+                            .padding(8.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "[ УДАЛИТЬ ]",
+                        color = TuiColors.Accent,
+                        modifier = Modifier
+                            .clickable {
+                                var deletedAny = false
+                                deletingMultiNodes.forEach { node ->
+                                    if (fileRepo.deleteNode(node)) {
+                                        deletedAny = true
+                                    }
+                                }
+                                if (deletedAny) {
+                                    refreshTick += 1
+                                }
+                                deletingMultiNodes = emptyList()
+                                multiSelectedNodes = emptyMap()
+                            }
+                            .padding(8.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    confirmingSafRemove?.let { (label, uri) ->
+        Dialog(onDismissRequest = { confirmingSafRemove = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(TuiColors.Background)
+                    .border(1.dp, TuiColors.Accent)
+                    .padding(14.dp)
+            ) {
+                Text(text = "[ УДАЛЕНИЕ ПАПКИ ]", color = TuiColors.Accent)
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Убрать папку «$label» из панели?",
+                    color = TuiColors.TextPrimary
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text(
+                        text = "[ ОТМЕНА ]",
+                        color = TuiColors.TextMuted,
+                        modifier = Modifier
+                            .clickable { confirmingSafRemove = null }
+                            .padding(8.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "[ УБРАТЬ ]",
+                        color = TuiColors.Accent,
+                        modifier = Modifier
+                            .clickable {
+                                onRemoveSafRoot(uri)
+                                confirmingSafRemove = null
+                            }
+                            .padding(8.dp)
+                    )
+                }
             }
         }
     }

@@ -375,7 +375,7 @@ fun LauncherRoot(
                             .padding(12.dp)
                     ) {
                         Text(
-                            text = "┌─[ КАТЕГОРИИ ]",
+                            text = "┌─[ МЕНЮ ]",
                             color = TuiColors.TextAccent
                         )
                         Spacer(modifier = Modifier.height(12.dp))

@@ -26,7 +26,6 @@ private enum class SettingsTab(val title: String, val symbol: String) {
     APPEARANCE("Вид", "⌘"),
     WALLPAPER("Обои", "🖼"),
     THEME("Тема", "🎨"),
-    CATEGORIES("Категории", "⇄"),
     GESTURES("Жесты", "⚡")
 }
 
@@ -325,6 +324,47 @@ fun SettingsScreen(
                                             Text(text = "${size.title}$hint", color = TuiColors.TextPrimary)
                                         }
                                     }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text("Сортировка:", color = TuiColors.TextMuted)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onToggleAutoSort() }
+                                            .padding(vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (autoSortEnabled) "[x] " else "[ ] ",
+                                            color = TuiColors.TextAccent
+                                        )
+                                        Text("Автосортировка", color = TuiColors.TextPrimary)
+                                    }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = if (forceFeedback) "[ Готово: пересортировано ]" else "[ Пересортировать форсом ]",
+                                        color = TuiColors.TextAccent,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(1.dp, TuiColors.Border)
+                                            .clickable {
+                                                onForceAutoSort()
+                                                forceFeedback = true
+                                            }
+                                            .padding(10.dp)
+                                    )
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = "[ Редактировать категории ]",
+                                        color = TuiColors.TextAccent,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(1.dp, TuiColors.Accent)
+                                            .clickable { showCategoryManager = true }
+                                            .padding(10.dp)
+                                    )
                                 }
                             }
 
@@ -438,48 +478,6 @@ fun SettingsScreen(
                             onExportTheme = onExportTheme,
                             onImportTheme = onImportTheme
                         )
-
-                        SettingsTab.CATEGORIES -> {
-                            Text("Сортировка:", color = TuiColors.TextMuted)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onToggleAutoSort() }
-                                    .padding(vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = if (autoSortEnabled) "[x] " else "[ ] ",
-                                    color = TuiColors.TextAccent
-                                )
-                                Text("Авто (как в KDE)", color = TuiColors.TextPrimary)
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = if (forceFeedback) "[ Готово: пересортировано ]" else "[ Пересортировать форсом ]",
-                                color = TuiColors.TextAccent,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, TuiColors.Border)
-                                    .clickable {
-                                        onForceAutoSort()
-                                        forceFeedback = true
-                                    }
-                                    .padding(10.dp)
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "[ Редактировать категории ]",
-                                color = TuiColors.TextAccent,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, TuiColors.Accent)
-                                    .clickable { showCategoryManager = true }
-                                    .padding(10.dp)
-                            )
-                        }
 
                         SettingsTab.GESTURES -> {
                             Text("Свайп по категориям:", color = TuiColors.TextMuted)

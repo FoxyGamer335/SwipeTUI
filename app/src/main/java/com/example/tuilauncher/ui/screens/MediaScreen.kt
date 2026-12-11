@@ -885,8 +885,9 @@ fun TuiMediaPlayerPanel(
     ) {
         val compactH = scalable && maxHeight < 130.dp
         val ultraCompactH = scalable && maxHeight < 92.dp
-        val compactW = scalable && maxWidth < 210.dp
-        val showSeekButtons = !compactW
+        val narrowW = maxWidth < 260.dp
+        val veryNarrowW = maxWidth < 200.dp
+        val showSeekButtons = !veryNarrowW
         val showRepeatRow = !scalable || maxHeight >= 150.dp
 
         Column(
@@ -899,7 +900,7 @@ fun TuiMediaPlayerPanel(
                     .background(TuiColors.Surface)
                     .border(1.dp, TuiColors.Border)
                     .padding(
-                        horizontal = if (compactW) 6.dp else 10.dp,
+                        horizontal = if (veryNarrowW) 6.dp else 10.dp,
                         vertical = if (ultraCompactH) 3.dp else if (compactH) 5.dp else 10.dp
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -915,7 +916,7 @@ fun TuiMediaPlayerPanel(
                 if (activeTrack != null && !ultraCompactH) {
                     Spacer(modifier = Modifier.height(if (compactH) 2.dp else 4.dp))
                     val sub = buildString {
-                        if (!compactW && activeTrack.artist.isNotBlank()) {
+                        if (!veryNarrowW && activeTrack.artist.isNotBlank()) {
                             append(activeTrack.artist)
                             append(" • ")
                         }
@@ -958,14 +959,18 @@ fun TuiMediaPlayerPanel(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val navFont = if (ultraCompactH || compactW) 13.sp else 16.sp
-                val navPadH = if (compactW) 5.dp else 8.dp
-                val navPadV = if (ultraCompactH) 3.dp else 6.dp
+                val navFont = if (ultraCompactH || veryNarrowW) 12.sp else if (narrowW) 13.sp else 16.sp
+                val seekFont = if (ultraCompactH || veryNarrowW) 11.sp else if (compactH || narrowW) 12.sp else 15.sp
+                val navPadH = if (veryNarrowW) 4.dp else if (narrowW) 5.dp else 8.dp
+                val seekPadH = if (narrowW) 4.dp else 8.dp
+                val navPadV = if (ultraCompactH) 3.dp else if (compactH || narrowW) 4.dp else 6.dp
 
                 Text(
                     text = "×",
                     color = if (activeTrack != null) TuiColors.Accent else TuiColors.TextMuted,
                     fontSize = navFont,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .border(1.dp, if (activeTrack != null) TuiColors.Accent else TuiColors.Border)
                         .clickable(enabled = activeTrack != null) { mediaController.closeAndUnload() }
@@ -976,6 +981,8 @@ fun TuiMediaPlayerPanel(
                     text = "|◀",
                     color = TuiColors.TextPrimary,
                     fontSize = navFont,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .border(1.dp, TuiColors.Border)
                         .clickable { mediaController.playPrevious() }
@@ -986,7 +993,9 @@ fun TuiMediaPlayerPanel(
                     Text(
                         text = "◀◀",
                         color = TuiColors.TextPrimary,
-                        fontSize = if (compactH) 13.sp else 15.sp,
+                        fontSize = seekFont,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .pointerInput(Unit) {
                                 detectTapGestures(
@@ -1008,11 +1017,11 @@ fun TuiMediaPlayerPanel(
                                     }
                                 )
                             }
-                            .padding(horizontal = 8.dp, vertical = navPadV)
+                            .padding(horizontal = seekPadH, vertical = navPadV)
                     )
                 }
 
-                val playCircleSize = if (ultraCompactH) 30.dp else if (compactH) 36.dp else 44.dp
+                val playCircleSize = if (ultraCompactH || veryNarrowW) 28.dp else if (compactH || narrowW) 34.dp else 44.dp
                 Box(
                     modifier = Modifier
                         .size(playCircleSize)
@@ -1025,7 +1034,9 @@ fun TuiMediaPlayerPanel(
                     Text(
                         text = if (mediaController.isPlaying) "⏸" else "▶",
                         color = TuiColors.Accent,
-                        fontSize = if (ultraCompactH) 13.sp else 16.sp
+                        fontSize = if (ultraCompactH || veryNarrowW) 12.sp else if (narrowW) 14.sp else 16.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -1033,7 +1044,9 @@ fun TuiMediaPlayerPanel(
                     Text(
                         text = "▶▶",
                         color = TuiColors.TextPrimary,
-                        fontSize = if (compactH) 13.sp else 15.sp,
+                        fontSize = seekFont,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .pointerInput(Unit) {
                                 detectTapGestures(
@@ -1055,7 +1068,7 @@ fun TuiMediaPlayerPanel(
                                     }
                                 )
                             }
-                            .padding(horizontal = 8.dp, vertical = navPadV)
+                            .padding(horizontal = seekPadH, vertical = navPadV)
                     )
                 }
 
@@ -1063,6 +1076,8 @@ fun TuiMediaPlayerPanel(
                     text = "▶|",
                     color = TuiColors.TextPrimary,
                     fontSize = navFont,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .border(1.dp, TuiColors.Border)
                         .clickable { mediaController.playNext() }
@@ -1081,11 +1096,14 @@ fun TuiMediaPlayerPanel(
                     Text(
                         text = "[ ↻ Повтор: ${rep.label} ]",
                         color = if (repActive) TuiColors.TextAccent else TuiColors.TextMuted,
-                        fontSize = 11.sp,
+                        fontSize = if (veryNarrowW) 10.sp else 11.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .border(1.dp, if (repActive) TuiColors.Accent else TuiColors.Border)
                             .clickable { mediaController.cycleRepeatMode() }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = if (veryNarrowW) 6.dp else 10.dp, vertical = 4.dp)
                     )
                 }
             }
