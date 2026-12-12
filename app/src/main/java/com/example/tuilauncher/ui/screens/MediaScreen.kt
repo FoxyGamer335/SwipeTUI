@@ -94,12 +94,7 @@ fun MediaScreen(
     }
     val activeFolder = folders.getOrNull(selectedFolderIdx) ?: MediaFolder("all", "Все")
 
-    var searchQuery by remember { mutableStateOf("") }
-    var searchInSystem by remember { mutableStateOf(false) }
-    var durationMode by remember { mutableStateOf(DurationFilterMode.NONE) }
-    var filterHours by remember { mutableStateOf("") }
-    var filterMinutes by remember { mutableStateOf("") }
-    var filterSeconds by remember { mutableStateOf("") }
+
 
     var showSearchDialog by remember { mutableStateOf(false) }
     var showFolderPicker by remember { mutableStateOf(false) }
@@ -107,16 +102,18 @@ fun MediaScreen(
     var deletingFolder by remember { mutableStateOf<MediaFolder?>(null) }
 
     var rawTracks by remember { mutableStateOf<List<MediaTrack>>(emptyList()) }
-    LaunchedEffect(activeFolder.id, searchInSystem, hasPermission, refreshTick) {
+    val searchQuery = mediaController.filterQuery
+    val durationMode = mediaController.filterDurationMode
+    val filterHours = mediaController.filterHours
+    val filterMinutes = mediaController.filterMinutes
+    val filterSeconds = mediaController.filterSeconds
+
+    LaunchedEffect(activeFolder.id, hasPermission, refreshTick) {
         rawTracks = if (!hasPermission && activeFolder.id == "all") {
             emptyList()
         } else {
             withContext(Dispatchers.IO) {
-                if (searchInSystem && (searchQuery.isNotBlank() || durationMode != DurationFilterMode.NONE)) {
-                    mediaRepo.loadAllSystemMedia()
-                } else {
-                    mediaRepo.loadTracksForFolder(activeFolder)
-                }
+                mediaRepo.loadTracksForFolder(activeFolder)
             }
         }
     }
@@ -489,11 +486,10 @@ fun MediaScreen(
                     Spacer(modifier = Modifier.height(6.dp))
 
                     // Bottom Search & Filters Button
-                    val hasActiveFilter = searchQuery.isNotBlank() || durationMode != DurationFilterMode.NONE || searchInSystem
+                    val hasActiveFilter = searchQuery.isNotBlank() || durationMode != DurationFilterMode.NONE
                     val searchLabel = if (hasActiveFilter) {
                         val parts = buildList {
                             if (searchQuery.isNotBlank()) add("\"${searchQuery.trim()}\"")
-                            if (searchInSystem) add("везде")
                             if (durationMode == DurationFilterMode.LONGER_THAN) add("> ${formatDuration(filterThresholdMs)}")
                             if (durationMode == DurationFilterMode.SHORTER_THAN) add("< ${formatDuration(filterThresholdMs)}")
                         }.joinToString(", ")
@@ -525,14 +521,7 @@ fun MediaScreen(
                                 text = " ×",
                                 color = TuiColors.Accent,
                                 modifier = Modifier
-                                    .clickable {
-                                        searchQuery = ""
-                                        searchInSystem = false
-                                        durationMode = DurationFilterMode.NONE
-                                        filterHours = ""
-                                        filterMinutes = ""
-                                        filterSeconds = ""
-                                    }
+                                    .clickable { mediaController.resetFilter() }
                                     .padding(horizontal = 4.dp)
                             )
                         }
@@ -562,7 +551,6 @@ fun MediaScreen(
 
     if (showSearchDialog) {
         var tmpQuery by remember { mutableStateOf(searchQuery) }
-        var tmpInSystem by remember { mutableStateOf(searchInSystem) }
         var tmpDurMode by remember { mutableStateOf(durationMode) }
         var tmpH by remember { mutableStateOf(filterHours) }
         var tmpM by remember { mutableStateOf(filterMinutes) }
@@ -586,39 +574,6 @@ fun MediaScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(text = "Где искать:", color = TuiColors.TextMuted, fontSize = 12.sp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { tmpInSystem = false }
-                        .padding(vertical = 6.dp)
-                ) {
-                    Text(
-                        text = if (!tmpInSystem) "(*) " else "( ) ",
-                        color = TuiColors.TextAccent
-                    )
-                    Text(
-                        text = "В папке (${activeFolder.title})",
-                        color = TuiColors.TextPrimary
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { tmpInSystem = true }
-                        .padding(vertical = 6.dp)
-                ) {
-                    Text(
-                        text = if (tmpInSystem) "(*) " else "( ) ",
-                        color = TuiColors.TextAccent
-                    )
-                    Text(
-                        text = "По всей системе",
-                        color = TuiColors.TextPrimary
-                    )
-                }
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(text = "Длительность:", color = TuiColors.TextMuted, fontSize = 12.sp)
@@ -687,12 +642,7 @@ fun MediaScreen(
                         color = TuiColors.TextMuted,
                         modifier = Modifier
                             .clickable {
-                                searchQuery = ""
-                                searchInSystem = false
-                                durationMode = DurationFilterMode.NONE
-                                filterHours = ""
-                                filterMinutes = ""
-                                filterSeconds = ""
+                                mediaController.resetFilter()
                                 showSearchDialog = false
                             }
                             .padding(8.dp)
@@ -711,12 +661,11 @@ fun MediaScreen(
                             color = TuiColors.Accent,
                             modifier = Modifier
                                 .clickable {
-                                    searchQuery = tmpQuery
-                                    searchInSystem = tmpInSystem
-                                    durationMode = tmpDurMode
-                                    filterHours = tmpH
-                                    filterMinutes = tmpM
-                                    filterSeconds = tmpS
+                                    mediaController.filterQuery = tmpQuery
+                                    mediaController.filterDurationMode = tmpDurMode
+                                    mediaController.filterHours = tmpH
+                                    mediaController.filterMinutes = tmpM
+                                    mediaController.filterSeconds = tmpS
                                     showSearchDialog = false
                                 }
                                 .padding(8.dp)

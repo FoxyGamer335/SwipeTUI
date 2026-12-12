@@ -76,6 +76,20 @@ class MediaPlaybackController(private val context: Context) {
     var repeatMode by mutableStateOf(RepeatMode.NONE)
         private set
 
+    var filterQuery by mutableStateOf("")
+    var filterDurationMode by mutableStateOf(DurationFilterMode.NONE)
+    var filterHours by mutableStateOf("")
+    var filterMinutes by mutableStateOf("")
+    var filterSeconds by mutableStateOf("")
+
+    fun resetFilter() {
+        filterQuery = ""
+        filterDurationMode = DurationFilterMode.NONE
+        filterHours = ""
+        filterMinutes = ""
+        filterSeconds = ""
+    }
+
     fun cycleRepeatMode() {
         repeatMode = when (repeatMode) {
             RepeatMode.NONE -> RepeatMode.ALL
