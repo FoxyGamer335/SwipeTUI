@@ -34,7 +34,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
+import com.example.tuilauncher.ui.components.TuiConfirmRow
+import com.example.tuilauncher.ui.components.TuiDialog
 import androidx.compose.ui.zIndex
 import com.example.tuilauncher.data.MediaPlaybackController
 import com.example.tuilauncher.data.MediaRepository
@@ -190,16 +191,7 @@ fun WidgetsScreen(
     }
 
     if (showAddDialog) {
-        Dialog(onDismissRequest = { showAddDialog = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(text = "[ ДОБАВИТЬ ВИДЖЕТ ]", color = TuiColors.Accent)
-                Spacer(modifier = Modifier.height(10.dp))
+        TuiDialog(title = "[ ДОБАВИТЬ ВИДЖЕТ ]", onDismiss = { showAddDialog = false }) {
 
                 TuiWidgetType.entries.forEach { type ->
                     Text(
@@ -254,7 +246,6 @@ fun WidgetsScreen(
                             .padding(6.dp)
                     )
                 }
-            }
         }
     }
 
@@ -274,20 +265,11 @@ fun WidgetsScreen(
                 .sortedBy { it.first.lowercase() }
         }
 
-        Dialog(onDismissRequest = { showAppWidgetPicker = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.75f)
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(
-                    text = "[ ВИДЖЕТЫ ПРИЛОЖЕНИЙ : ${providers.size} ]",
-                    color = TuiColors.Accent
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+        TuiDialog(
+            title = "[ ВИДЖЕТЫ ПРИЛОЖЕНИЙ : ${providers.size} ]",
+            onDismiss = { showAppWidgetPicker = false },
+            modifier = Modifier.fillMaxHeight(0.75f)
+        ) {
 
                 LazyColumn(
                     modifier = Modifier
@@ -338,50 +320,27 @@ fun WidgetsScreen(
                             .padding(6.dp)
                     )
                 }
-            }
         }
     }
 
     if (showNoteDialog) {
         var draft by remember { mutableStateOf(noteText) }
-        Dialog(onDismissRequest = { showNoteDialog = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(text = "[ ЗАМЕТКА ]", color = TuiColors.Accent)
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 6
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Text(
-                        text = "[ ОТМЕНА ]",
-                        color = TuiColors.TextMuted,
-                        modifier = Modifier
-                            .clickable { showNoteDialog = false }
-                            .padding(8.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "[ СОХРАНИТЬ ]",
-                        color = TuiColors.Accent,
-                        modifier = Modifier
-                            .clickable {
-                                onSaveNote(draft)
-                                showNoteDialog = false
-                            }
-                            .padding(8.dp)
-                    )
+        TuiDialog(title = "[ ЗАМЕТКА ]", onDismiss = { showNoteDialog = false }) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 6
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            TuiConfirmRow(
+                confirmText = "[ СОХРАНИТЬ ]",
+                onCancel = { showNoteDialog = false },
+                onConfirm = {
+                    onSaveNote(draft)
+                    showNoteDialog = false
                 }
-            }
+            )
         }
     }
 }

@@ -40,6 +40,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.tuilauncher.data.*
+import com.example.tuilauncher.ui.components.TuiActionTile
+import com.example.tuilauncher.ui.components.TuiConfirmDialog
+import com.example.tuilauncher.ui.components.TuiDialog
+import com.example.tuilauncher.ui.components.tuiGridMetricsFor
 import com.example.tuilauncher.ui.components.rememberTuiSelectionState
 import com.example.tuilauncher.ui.components.tuiSelectionGestures
 import com.example.tuilauncher.ui.components.tuiVerticalCategorySwipe
@@ -151,11 +155,8 @@ fun MediaScreen(
     val foldersListState = rememberLazyListState()
     val tracksListState = rememberLazyListState()
     val tracksGridState = rememberLazyGridState()
-    val columns = when (filesItemSize) {
-        AppItemSize.SMALL -> 4
-        AppItemSize.MEDIUM -> 3
-        AppItemSize.LARGE -> 2
-    }
+    val gridMetrics = tuiGridMetricsFor(filesItemSize)
+    val columns = gridMetrics.columns
 
     if (showFolderPicker) {
         TuiFolderPicker(
@@ -367,16 +368,8 @@ fun MediaScreen(
                                 )
                             }
                         } else if (filesViewMode == AppViewMode.GRID) {
-                            val tileHeight = when (filesItemSize) {
-                                AppItemSize.SMALL -> 74.dp
-                                AppItemSize.MEDIUM -> 90.dp
-                                AppItemSize.LARGE -> 108.dp
-                            }
-                            val textSp = when (filesItemSize) {
-                                AppItemSize.SMALL -> 10.sp
-                                AppItemSize.MEDIUM -> 11.sp
-                                AppItemSize.LARGE -> 13.sp
-                            }
+                            val tileHeight = gridMetrics.tileHeight
+                            val textSp = gridMetrics.textSp
                             LazyVerticalGrid(
                                 state = tracksGridState,
                                 userScrollEnabled = !selection.isSelectionMode,
@@ -556,16 +549,10 @@ fun MediaScreen(
         var tmpM by remember { mutableStateOf(filterMinutes) }
         var tmpS by remember { mutableStateOf(filterSeconds) }
 
-        Dialog(onDismissRequest = { showSearchDialog = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(text = "[ ПОИСК И ФИЛЬТРЫ ]", color = TuiColors.Accent)
-                Spacer(modifier = Modifier.height(10.dp))
+        TuiDialog(
+            title = "[ ПОИСК И ФИЛЬТРЫ ]",
+            onDismiss = { showSearchDialog = false }
+        ) {
 
                 OutlinedTextField(
                     value = tmpQuery,
@@ -672,122 +659,58 @@ fun MediaScreen(
                         )
                     }
                 }
-            }
         }
     }
 
     actionMenuFolder?.let { folder ->
         val isStartup = folder.id == startupFolderId
-        Dialog(onDismissRequest = { actionMenuFolder = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(
-                    text = "[ ${folder.title} ]",
+        TuiDialog(title = "[ ${folder.title} ]", onDismiss = { actionMenuFolder = null }) {
+            TuiActionTile(
+                text = if (isStartup) "[ ⌂ ОТКРЫВАЕТСЯ ПРИ ЗАПУСКЕ ]" else "[ ⌂ ОТКРЫВАТЬ ПРИ ЗАПУСКЕ ]",
+                active = isStartup,
+                onClick = {
+                    mediaRepo.saveStartupFolderId(folder.id)
+                    startupFolderId = folder.id
+                    actionMenuFolder = null
+                }
+            )
+            if (folder.id != "all") {
+                Spacer(modifier = Modifier.height(8.dp))
+                TuiActionTile(
+                    text = "[ × УБРАТЬ ПАПКУ ]",
                     color = TuiColors.Accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(TuiColors.Surface)
-                        .border(1.dp, if (isStartup) TuiColors.Accent else TuiColors.Border)
-                        .clickable {
-                            mediaRepo.saveStartupFolderId(folder.id)
-                            startupFolderId = folder.id
-                            actionMenuFolder = null
-                        }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isStartup) "[ ⌂ ОТКРЫВАЕТСЯ ПРИ ЗАПУСКЕ ]" else "[ ⌂ ОТКРЫВАТЬ ПРИ ЗАПУСКЕ ]",
-                        color = if (isStartup) TuiColors.TextAccent else TuiColors.TextPrimary
-                    )
-                }
-
-                if (folder.id != "all") {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(TuiColors.Surface)
-                            .border(1.dp, TuiColors.Border)
-                            .clickable {
-                                actionMenuFolder = null
-                                deletingFolder = folder
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(text = "[ × УБРАТЬ ПАПКУ ]", color = TuiColors.Accent)
+                    onClick = {
+                        actionMenuFolder = null
+                        deletingFolder = folder
                     }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    Text(
-                        text = "[ ОТМЕНА ]",
-                        color = TuiColors.TextMuted,
-                        modifier = Modifier
-                            .clickable { actionMenuFolder = null }
-                            .padding(8.dp)
-                    )
-                }
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    text = "[ ОТМЕНА ]",
+                    color = TuiColors.TextMuted,
+                    modifier = Modifier
+                        .clickable { actionMenuFolder = null }
+                        .padding(8.dp)
+                )
             }
         }
     }
 
     deletingFolder?.let { folder ->
-        Dialog(onDismissRequest = { deletingFolder = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(text = "[ УДАЛЕНИЕ ПАПКИ ]", color = TuiColors.Accent)
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Убрать папку «${folder.title}» из медиаплеера?",
-                    color = TuiColors.TextPrimary
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Text(
-                        text = "[ ОТМЕНА ]",
-                        color = TuiColors.TextMuted,
-                        modifier = Modifier
-                            .clickable { deletingFolder = null }
-                            .padding(8.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "[ УБРАТЬ ]",
-                        color = TuiColors.Accent,
-                        modifier = Modifier
-                            .clickable {
-                                folders = mediaRepo.removeFolder(folder.id)
-                                startupFolderId = mediaRepo.loadStartupFolderId()
-                                if (selectedFolderIdx > folders.lastIndex) selectedFolderIdx = 0
-                                deletingFolder = null
-                            }
-                            .padding(8.dp)
-                    )
-                }
+        TuiConfirmDialog(
+            title = "[ УДАЛЕНИЕ ПАПКИ ]",
+            message = "Убрать папку «${folder.title}» из медиаплеера?",
+            confirmText = "[ УБРАТЬ ]",
+            onDismiss = { deletingFolder = null },
+            onConfirm = {
+                folders = mediaRepo.removeFolder(folder.id)
+                startupFolderId = mediaRepo.loadStartupFolderId()
+                if (selectedFolderIdx > folders.lastIndex) selectedFolderIdx = 0
+                deletingFolder = null
             }
-        }
+        )
     }
 }
 
@@ -939,34 +862,12 @@ fun TuiMediaPlayerPanel(
                 )
 
                 if (showSeekButtons) {
-                    Text(
-                        text = "◀◀",
-                        color = TuiColors.TextPrimary,
+                    TuiSeekHoldButton(
+                        label = "◀◀",
                         fontSize = seekFont,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onPress = {
-                                        var held = false
-                                        val job = scope.launch {
-                                            delay(260L)
-                                            held = true
-                                            while (true) {
-                                                mediaController.seekBy(-5000L)
-                                                delay(180L)
-                                            }
-                                        }
-                                        val released = tryAwaitRelease()
-                                        job.cancel()
-                                        if (released && !held) {
-                                            mediaController.seekBy(-5000L)
-                                        }
-                                    }
-                                )
-                            }
-                            .padding(horizontal = seekPadH, vertical = navPadV)
+                        padH = seekPadH,
+                        padV = navPadV,
+                        onSeekStep = { mediaController.seekBy(-5000L) }
                     )
                 }
 
@@ -990,34 +891,12 @@ fun TuiMediaPlayerPanel(
                 }
 
                 if (showSeekButtons) {
-                    Text(
-                        text = "▶▶",
-                        color = TuiColors.TextPrimary,
+                    TuiSeekHoldButton(
+                        label = "▶▶",
                         fontSize = seekFont,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onPress = {
-                                        var held = false
-                                        val job = scope.launch {
-                                            delay(260L)
-                                            held = true
-                                            while (true) {
-                                                mediaController.seekBy(5000L)
-                                                delay(180L)
-                                            }
-                                        }
-                                        val released = tryAwaitRelease()
-                                        job.cancel()
-                                        if (released && !held) {
-                                            mediaController.seekBy(5000L)
-                                        }
-                                    }
-                                )
-                            }
-                            .padding(horizontal = seekPadH, vertical = navPadV)
+                        padH = seekPadH,
+                        padV = navPadV,
+                        onSeekStep = { mediaController.seekBy(5000L) }
                     )
                 }
 
@@ -1058,4 +937,44 @@ fun TuiMediaPlayerPanel(
             }
         }
     }
+}
+
+@Composable
+private fun TuiSeekHoldButton(
+    label: String,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    padH: androidx.compose.ui.unit.Dp,
+    padV: androidx.compose.ui.unit.Dp,
+    onSeekStep: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    Text(
+        text = label,
+        color = TuiColors.TextPrimary,
+        fontSize = fontSize,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        var held = false
+                        val job = scope.launch {
+                            delay(260L)
+                            held = true
+                            while (true) {
+                                onSeekStep()
+                                delay(180L)
+                            }
+                        }
+                        val released = tryAwaitRelease()
+                        job.cancel()
+                        if (released && !held) {
+                            onSeekStep()
+                        }
+                    }
+                )
+            }
+            .padding(horizontal = padH, vertical = padV)
+    )
 }

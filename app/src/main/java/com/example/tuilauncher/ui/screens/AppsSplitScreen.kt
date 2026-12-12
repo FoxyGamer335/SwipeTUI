@@ -34,6 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.tuilauncher.data.*
+import com.example.tuilauncher.ui.components.TuiActionTile
+import com.example.tuilauncher.ui.components.TuiConfirmRow
+import com.example.tuilauncher.ui.components.TuiDialog
+import com.example.tuilauncher.ui.components.tuiGridMetricsFor
 import com.example.tuilauncher.ui.components.rememberTuiSelectionState
 import com.example.tuilauncher.ui.components.tuiSelectionGestures
 import com.example.tuilauncher.ui.components.tuiVerticalCategorySwipe
@@ -101,11 +105,8 @@ fun AppsSplitScreen(
     val appGridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
 
-    val columns = when (itemSize) {
-        AppItemSize.SMALL -> 4
-        AppItemSize.MEDIUM -> 3
-        AppItemSize.LARGE -> 2
-    }
+    val gridMetrics = tuiGridMetricsFor(itemSize)
+    val columns = gridMetrics.columns
 
     val selection = rememberTuiSelectionState(
         itemCount = filteredApps.size,
@@ -342,11 +343,7 @@ fun AppsSplitScreen(
                                 AppItemSize.MEDIUM -> 36.dp
                                 AppItemSize.LARGE -> 46.dp
                             }
-                            val textSp = when (itemSize) {
-                                AppItemSize.SMALL -> 10.sp
-                                AppItemSize.MEDIUM -> 11.sp
-                                AppItemSize.LARGE -> 13.sp
-                            }
+                            val textSp = gridMetrics.textSp
 
                             LazyVerticalGrid(
                                 state = appGridState,
@@ -811,70 +808,27 @@ private fun AppActionMenuDialog(
     onMove: () -> Unit,
     onUninstall: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(TuiColors.Background)
-                .border(1.dp, TuiColors.Accent)
-                .padding(14.dp)
-        ) {
+    TuiDialog(title = "[ ${app.label} ]", onDismiss = onDismiss) {
+        Text(
+            text = app.packageName,
+            color = TuiColors.TextMuted,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        TuiActionTile(text = "[ ⇄ ПЕРЕМЕСТИТЬ ]", onClick = onMove)
+        Spacer(modifier = Modifier.height(8.dp))
+        TuiActionTile(text = "[ × УДАЛИТЬ ]", color = TuiColors.Accent, onClick = onUninstall)
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Text(
-                text = "[ ${app.label} ]",
-                color = TuiColors.Accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = app.packageName,
+                text = "[ ОТМЕНА ]",
                 color = TuiColors.TextMuted,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier
+                    .clickable { onDismiss() }
+                    .padding(8.dp)
             )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Surface)
-                    .border(1.dp, TuiColors.Border)
-                    .clickable { onMove() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "[ ⇄ ПЕРЕМЕСТИТЬ ]", color = TuiColors.TextPrimary)
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Surface)
-                    .border(1.dp, TuiColors.Border)
-                    .clickable { onUninstall() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "[ × УДАЛИТЬ ]", color = TuiColors.Accent)
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                Text(
-                    text = "[ ОТМЕНА ]",
-                    color = TuiColors.TextMuted,
-                    modifier = Modifier
-                        .clickable { onDismiss() }
-                        .padding(8.dp)
-                )
-            }
         }
     }
 }
@@ -885,50 +839,17 @@ private fun AppUninstallConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(TuiColors.Background)
-                .border(1.dp, TuiColors.Accent)
-                .padding(14.dp)
-        ) {
-            Text(text = "[ УДАЛЕНИЕ ]", color = TuiColors.Accent)
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Удалить «${app.label}»?",
-                color = TuiColors.TextPrimary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = app.packageName,
-                color = TuiColors.TextMuted,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                Text(
-                    text = "[ ОТМЕНА ]",
-                    color = TuiColors.TextMuted,
-                    modifier = Modifier
-                        .clickable { onDismiss() }
-                        .padding(8.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "[ УДАЛИТЬ ]",
-                    color = TuiColors.Accent,
-                    modifier = Modifier
-                        .clickable { onConfirm() }
-                        .padding(8.dp)
-                )
-            }
-        }
+    TuiDialog(title = "[ УДАЛЕНИЕ ]", onDismiss = onDismiss) {
+        Text(text = "Удалить «${app.label}»?", color = TuiColors.TextPrimary)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = app.packageName,
+            color = TuiColors.TextMuted,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        TuiConfirmRow(confirmText = "[ УДАЛИТЬ ]", onCancel = onDismiss, onConfirm = onConfirm)
     }
 }

@@ -49,6 +49,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.tuilauncher.data.*
+import com.example.tuilauncher.ui.components.TuiBottomActionBar
+import com.example.tuilauncher.ui.components.TuiConfirmDialog
+import com.example.tuilauncher.ui.components.TuiConfirmRow
+import com.example.tuilauncher.ui.components.TuiDialog
+import com.example.tuilauncher.ui.components.TuiMenuOption
+import com.example.tuilauncher.ui.components.tuiGridMetricsFor
 import com.example.tuilauncher.ui.components.rememberTuiSelectionState
 import com.example.tuilauncher.ui.components.tuiSelectionGestures
 import com.example.tuilauncher.ui.theme.TuiColors
@@ -177,11 +183,8 @@ fun FileManagerScreen(
     val filesListState = rememberLazyListState()
     val filesGridState = rememberLazyGridState()
 
-    val columns = when (itemSize) {
-        AppItemSize.SMALL -> 4
-        AppItemSize.MEDIUM -> 3
-        AppItemSize.LARGE -> 2
-    }
+    val gridMetrics = tuiGridMetricsFor(itemSize)
+    val columns = gridMetrics.columns
 
     val parentEntries: List<ParentDirEntry> = remember(location, safRoots, refreshTick, showHidden) {
         when (val loc = location) {
@@ -394,7 +397,41 @@ fun FileManagerScreen(
                 }
             }
         } else if (movingNode == null && pickerModeTitle == null) {
-            if (pickerModeTitle == null) fileRepo.openFile(node)
+            fileRepo.openFile(node)
+        }
+    }
+
+    val nodeItemModifier: (FileNode) -> Modifier = { node ->
+        if (selection.isSelectionMode) {
+            Modifier
+        } else {
+            val key = nodeKey(node)
+            val isMultiSelected = multiSelectedNodes.containsKey(key)
+            Modifier.combinedClickable(
+                onClick = {
+                    if (multiSelectedNodes.isNotEmpty()) {
+                        multiSelectedNodes = if (isMultiSelected) {
+                            multiSelectedNodes - key
+                        } else {
+                            multiSelectedNodes + (key to node)
+                        }
+                    } else {
+                        openNode(node)
+                    }
+                },
+                onLongClick = {
+                    if (movingNode == null && movingMultiNodes.isEmpty() && pickerModeTitle == null) {
+                        if (multiSelectedNodes.isNotEmpty()) {
+                            if (!isMultiSelected) {
+                                multiSelectedNodes = multiSelectedNodes + (key to node)
+                            }
+                            showMultiMenu = true
+                        } else {
+                            menuNode = node
+                        }
+                    }
+                }
+            )
         }
     }
 
@@ -636,39 +673,10 @@ fun FileManagerScreen(
                                         .padding(vertical = 6.dp)
                                 ) {
                                     itemsIndexed(animItems) { index, node ->
-                                        val key = nodeKey(node)
-                                        val isMultiSelected = multiSelectedNodes.containsKey(key)
-                                        val isHighlighted = (selection.isSelectionMode && index == selection.selectedIndex) || isMultiSelected
+                                        val isHighlighted = (selection.isSelectionMode && index == selection.selectedIndex) ||
+                                            multiSelectedNodes.containsKey(nodeKey(node))
                                         val icon = fileIconFor(node)
-                                        val rowMod = if (!selection.isSelectionMode) {
-                                            Modifier.combinedClickable(
-                                                onClick = {
-                                                    if (multiSelectedNodes.isNotEmpty()) {
-                                                        multiSelectedNodes = if (isMultiSelected) {
-                                                            multiSelectedNodes - key
-                                                        } else {
-                                                            multiSelectedNodes + (key to node)
-                                                        }
-                                                    } else {
-                                                        openNode(node)
-                                                    }
-                                                },
-                                                onLongClick = {
-                                                    if (movingNode == null && movingMultiNodes.isEmpty() && pickerModeTitle == null) {
-                                                        if (multiSelectedNodes.isNotEmpty()) {
-                                                            if (!isMultiSelected) {
-                                                                multiSelectedNodes = multiSelectedNodes + (key to node)
-                                                            }
-                                                            showMultiMenu = true
-                                                        } else {
-                                                            menuNode = node
-                                                        }
-                                                    }
-                                                }
-                                            )
-                                        } else {
-                                            Modifier
-                                        }
+                                        val rowMod = nodeItemModifier(node)
 
                                         Row(
                                             modifier = Modifier
@@ -693,21 +701,9 @@ fun FileManagerScreen(
                                     }
                                 }
                             } else {
-                                val tileHeight = when (itemSize) {
-                                    AppItemSize.SMALL -> 76.dp
-                                    AppItemSize.MEDIUM -> 90.dp
-                                    AppItemSize.LARGE -> 108.dp
-                                }
-                                val iconSp = when (itemSize) {
-                                    AppItemSize.SMALL -> 20.sp
-                                    AppItemSize.MEDIUM -> 26.sp
-                                    AppItemSize.LARGE -> 32.sp
-                                }
-                                val textSp = when (itemSize) {
-                                    AppItemSize.SMALL -> 10.sp
-                                    AppItemSize.MEDIUM -> 11.sp
-                                    AppItemSize.LARGE -> 13.sp
-                                }
+                                val tileHeight = gridMetrics.tileHeight
+                                val iconSp = gridMetrics.iconSp
+                                val textSp = gridMetrics.textSp
 
                                 LazyVerticalGrid(
                                     state = filesGridState,
@@ -719,39 +715,10 @@ fun FileManagerScreen(
                                     modifier = Modifier.fillMaxSize()
                                 ) {
                                     itemsIndexed(animItems) { index, node ->
-                                        val key = nodeKey(node)
-                                        val isMultiSelected = multiSelectedNodes.containsKey(key)
-                                        val isHighlighted = (selection.isSelectionMode && index == selection.selectedIndex) || isMultiSelected
+                                        val isHighlighted = (selection.isSelectionMode && index == selection.selectedIndex) ||
+                                            multiSelectedNodes.containsKey(nodeKey(node))
                                         val icon = fileIconFor(node)
-                                        val tileMod = if (!selection.isSelectionMode) {
-                                            Modifier.combinedClickable(
-                                                onClick = {
-                                                    if (multiSelectedNodes.isNotEmpty()) {
-                                                        multiSelectedNodes = if (isMultiSelected) {
-                                                            multiSelectedNodes - key
-                                                        } else {
-                                                            multiSelectedNodes + (key to node)
-                                                        }
-                                                    } else {
-                                                        openNode(node)
-                                                    }
-                                                },
-                                                onLongClick = {
-                                                    if (movingNode == null && movingMultiNodes.isEmpty() && pickerModeTitle == null) {
-                                                        if (multiSelectedNodes.isNotEmpty()) {
-                                                            if (!isMultiSelected) {
-                                                                multiSelectedNodes = multiSelectedNodes + (key to node)
-                                                            }
-                                                            showMultiMenu = true
-                                                        } else {
-                                                            menuNode = node
-                                                        }
-                                                    }
-                                                }
-                                            )
-                                        } else {
-                                            Modifier
-                                        }
+                                        val tileMod = nodeItemModifier(node)
 
                                         Column(
                                             modifier = Modifier
@@ -787,133 +754,43 @@ fun FileManagerScreen(
                     }
 
                     movingNode?.let { mv ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(TuiColors.Surface)
-                                .border(1.dp, TuiColors.Accent)
-                                .padding(8.dp)
-                        ) {
-                            Text(
-                                text = "Перемещение: ${mv.name}",
-                                color = TuiColors.TextAccent,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "[ ОТМЕНА ]",
-                                    color = TuiColors.TextMuted,
-                                    modifier = Modifier
-                                        .clickable { movingNode = null }
-                                        .padding(6.dp)
-                                )
-                                Text(
-                                    text = "[ ПОДТВЕРДИТЬ ]",
-                                    color = TuiColors.Accent,
-                                    modifier = Modifier
-                                        .clickable {
-                                            if (fileRepo.moveNode(mv, curLocation)) {
-                                                refreshTick += 1
-                                            }
-                                            movingNode = null
-                                        }
-                                        .padding(6.dp)
-                                )
+                        TuiBottomActionBar(
+                            title = "Перемещение: ${mv.name}",
+                            onCancel = { movingNode = null },
+                            onConfirm = {
+                                if (fileRepo.moveNode(mv, curLocation)) {
+                                    refreshTick += 1
+                                }
+                                movingNode = null
                             }
-                        }
+                        )
                     }
 
                     if (movingMultiNodes.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(TuiColors.Surface)
-                                .border(1.dp, TuiColors.Accent)
-                                .padding(8.dp)
-                        ) {
-                            Text(
-                                text = "Перемещение: ${movingMultiNodes.size} шт.",
-                                color = TuiColors.TextAccent,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "[ ОТМЕНА ]",
-                                    color = TuiColors.TextMuted,
-                                    modifier = Modifier
-                                        .clickable { movingMultiNodes = emptyList() }
-                                        .padding(6.dp)
-                                )
-                                Text(
-                                    text = "[ ПОДТВЕРДИТЬ ]",
-                                    color = TuiColors.Accent,
-                                    modifier = Modifier
-                                        .clickable {
-                                            var movedAny = false
-                                            movingMultiNodes.forEach { mv ->
-                                                if (fileRepo.moveNode(mv, curLocation)) {
-                                                    movedAny = true
-                                                }
-                                            }
-                                            if (movedAny) {
-                                                refreshTick += 1
-                                            }
-                                            movingMultiNodes = emptyList()
-                                        }
-                                        .padding(6.dp)
-                                )
+                        TuiBottomActionBar(
+                            title = "Перемещение: ${movingMultiNodes.size} шт.",
+                            onCancel = { movingMultiNodes = emptyList() },
+                            onConfirm = {
+                                var movedAny = false
+                                movingMultiNodes.forEach { mv ->
+                                    if (fileRepo.moveNode(mv, curLocation)) {
+                                        movedAny = true
+                                    }
+                                }
+                                if (movedAny) {
+                                    refreshTick += 1
+                                }
+                                movingMultiNodes = emptyList()
                             }
-                        }
+                        )
                     }
 
                     if (pickerModeTitle != null && movingNode == null && movingMultiNodes.isEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(TuiColors.Surface)
-                                .border(1.dp, TuiColors.Accent)
-                                .padding(8.dp)
-                        ) {
-                            Text(
-                                text = pickerModeTitle,
-                                color = TuiColors.TextAccent,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "[ ОТМЕНА ]",
-                                    color = TuiColors.TextMuted,
-                                    modifier = Modifier
-                                        .clickable { onPickFolderCancel?.invoke() }
-                                        .padding(6.dp)
-                                )
-                                Text(
-                                    text = "[ ПОДТВЕРДИТЬ ]",
-                                    color = TuiColors.Accent,
-                                    modifier = Modifier
-                                        .clickable { onPickFolderConfirm?.invoke(curLocation) }
-                                        .padding(6.dp)
-                                )
-                            }
-                        }
+                        TuiBottomActionBar(
+                            title = pickerModeTitle,
+                            onCancel = { onPickFolderCancel?.invoke() },
+                            onConfirm = { onPickFolderConfirm?.invoke(curLocation) }
+                        )
                     }
                 }
             }
@@ -931,310 +808,119 @@ fun FileManagerScreen(
     }
 
     menuNode?.let { node ->
-        Dialog(onDismissRequest = { menuNode = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(
-                    text = "[ ${node.name} ]",
-                    color = TuiColors.Accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = "> Открыть",
-                    color = TuiColors.TextPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            menuNode = null
-                            openNode(node)
-                        }
-                        .padding(vertical = 10.dp)
-                )
-                Text(
-                    text = "> Переименовать",
-                    color = TuiColors.TextPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            menuNode = null
-                            renamingNode = node
-                        }
-                        .padding(vertical = 10.dp)
-                )
-                Text(
-                    text = "> Переместить",
-                    color = TuiColors.TextPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            menuNode = null
-                            movingNode = node
-                        }
-                        .padding(vertical = 10.dp)
-                )
-                Text(
-                    text = "> Выбрать",
-                    color = TuiColors.TextPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            menuNode = null
-                            multiSelectedNodes = mapOf(nodeKey(node) to node)
-                        }
-                        .padding(vertical = 10.dp)
-                )
-                Text(
-                    text = "> Удалить",
-                    color = TuiColors.TextMuted,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            menuNode = null
-                            deletingNode = node
-                        }
-                        .padding(vertical = 10.dp)
-                )
+        TuiDialog(title = "[ ${node.name} ]", onDismiss = { menuNode = null }) {
+            TuiMenuOption("> Открыть") {
+                menuNode = null
+                openNode(node)
+            }
+            TuiMenuOption("> Переименовать") {
+                menuNode = null
+                renamingNode = node
+            }
+            TuiMenuOption("> Переместить") {
+                menuNode = null
+                movingNode = node
+            }
+            TuiMenuOption("> Выбрать") {
+                menuNode = null
+                multiSelectedNodes = mapOf(nodeKey(node) to node)
+            }
+            TuiMenuOption("> Удалить", color = TuiColors.TextMuted) {
+                menuNode = null
+                deletingNode = node
             }
         }
     }
 
     if (showMultiMenu && multiSelectedNodes.isNotEmpty()) {
-        Dialog(onDismissRequest = { showMultiMenu = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(
-                    text = "[ ВЫБРАНО: ${multiSelectedNodes.size} ]",
-                    color = TuiColors.Accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = "> Переместить (${multiSelectedNodes.size})",
-                    color = TuiColors.TextPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showMultiMenu = false
-                            movingMultiNodes = multiSelectedNodes.values.toList()
-                            multiSelectedNodes = emptyMap()
-                        }
-                        .padding(vertical = 10.dp)
-                )
-                Text(
-                    text = "> Удалить (${multiSelectedNodes.size})",
-                    color = TuiColors.TextMuted,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showMultiMenu = false
-                            deletingMultiNodes = multiSelectedNodes.values.toList()
-                        }
-                        .padding(vertical = 10.dp)
-                )
-                Text(
-                    text = "> Снять выделение",
-                    color = TuiColors.TextMuted,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showMultiMenu = false
-                            multiSelectedNodes = emptyMap()
-                        }
-                        .padding(vertical = 10.dp)
-                )
+        TuiDialog(
+            title = "[ ВЫБРАНО: ${multiSelectedNodes.size} ]",
+            onDismiss = { showMultiMenu = false }
+        ) {
+            TuiMenuOption("> Переместить (${multiSelectedNodes.size})") {
+                showMultiMenu = false
+                movingMultiNodes = multiSelectedNodes.values.toList()
+                multiSelectedNodes = emptyMap()
+            }
+            TuiMenuOption("> Удалить (${multiSelectedNodes.size})", color = TuiColors.TextMuted) {
+                showMultiMenu = false
+                deletingMultiNodes = multiSelectedNodes.values.toList()
+            }
+            TuiMenuOption("> Снять выделение", color = TuiColors.TextMuted) {
+                showMultiMenu = false
+                multiSelectedNodes = emptyMap()
             }
         }
     }
 
     if (deletingMultiNodes.isNotEmpty()) {
-        Dialog(onDismissRequest = { deletingMultiNodes = emptyList() }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(text = "[ УДАЛЕНИЕ ]", color = TuiColors.Accent)
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Удалить выбранные (${deletingMultiNodes.size})?",
-                    color = TuiColors.TextPrimary
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Text(
-                        text = "[ ОТМЕНА ]",
-                        color = TuiColors.TextMuted,
-                        modifier = Modifier
-                            .clickable { deletingMultiNodes = emptyList() }
-                            .padding(8.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "[ УДАЛИТЬ ]",
-                        color = TuiColors.Accent,
-                        modifier = Modifier
-                            .clickable {
-                                var deletedAny = false
-                                deletingMultiNodes.forEach { node ->
-                                    if (fileRepo.deleteNode(node)) {
-                                        deletedAny = true
-                                    }
-                                }
-                                if (deletedAny) {
-                                    refreshTick += 1
-                                }
-                                deletingMultiNodes = emptyList()
-                                multiSelectedNodes = emptyMap()
-                            }
-                            .padding(8.dp)
-                    )
+        TuiConfirmDialog(
+            title = "[ УДАЛЕНИЕ ]",
+            message = "Удалить выбранные (${deletingMultiNodes.size})?",
+            onDismiss = { deletingMultiNodes = emptyList() },
+            onConfirm = {
+                var deletedAny = false
+                deletingMultiNodes.forEach { node ->
+                    if (fileRepo.deleteNode(node)) {
+                        deletedAny = true
+                    }
                 }
+                if (deletedAny) {
+                    refreshTick += 1
+                }
+                deletingMultiNodes = emptyList()
+                multiSelectedNodes = emptyMap()
             }
-        }
+        )
     }
 
     confirmingSafRemove?.let { (label, uri) ->
-        Dialog(onDismissRequest = { confirmingSafRemove = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(text = "[ УДАЛЕНИЕ ПАПКИ ]", color = TuiColors.Accent)
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Убрать папку «$label» из панели?",
-                    color = TuiColors.TextPrimary
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Text(
-                        text = "[ ОТМЕНА ]",
-                        color = TuiColors.TextMuted,
-                        modifier = Modifier
-                            .clickable { confirmingSafRemove = null }
-                            .padding(8.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "[ УБРАТЬ ]",
-                        color = TuiColors.Accent,
-                        modifier = Modifier
-                            .clickable {
-                                onRemoveSafRoot(uri)
-                                confirmingSafRemove = null
-                            }
-                            .padding(8.dp)
-                    )
-                }
+        TuiConfirmDialog(
+            title = "[ УДАЛЕНИЕ ПАПКИ ]",
+            message = "Убрать папку «$label» из панели?",
+            confirmText = "[ УБРАТЬ ]",
+            onDismiss = { confirmingSafRemove = null },
+            onConfirm = {
+                onRemoveSafRoot(uri)
+                confirmingSafRemove = null
             }
-        }
+        )
     }
 
     renamingNode?.let { node ->
         var nameInput by remember(node) { mutableStateOf(node.name) }
-        Dialog(onDismissRequest = { renamingNode = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(text = "[ ПЕРЕИМЕНОВАТЬ ]", color = TuiColors.Accent)
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Text(
-                        text = "[ ОТМЕНА ]",
-                        color = TuiColors.TextMuted,
-                        modifier = Modifier
-                            .clickable { renamingNode = null }
-                            .padding(8.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "[ ОК ]",
-                        color = TuiColors.Accent,
-                        modifier = Modifier
-                            .clickable {
-                                if (fileRepo.renameNode(node, nameInput)) {
-                                    refreshTick += 1
-                                }
-                                renamingNode = null
-                            }
-                            .padding(8.dp)
-                    )
+        TuiDialog(title = "[ ПЕРЕИМЕНОВАТЬ ]", onDismiss = { renamingNode = null }) {
+            OutlinedTextField(
+                value = nameInput,
+                onValueChange = { nameInput = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            TuiConfirmRow(
+                onCancel = { renamingNode = null },
+                onConfirm = {
+                    if (fileRepo.renameNode(node, nameInput)) {
+                        refreshTick += 1
+                    }
+                    renamingNode = null
                 }
-            }
+            )
         }
     }
 
     deletingNode?.let { node ->
-        Dialog(onDismissRequest = { deletingNode = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(text = "[ УДАЛЕНИЕ ]", color = TuiColors.Accent)
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Удалить «${node.name}»?",
-                    color = TuiColors.TextPrimary
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Text(
-                        text = "[ ОТМЕНА ]",
-                        color = TuiColors.TextMuted,
-                        modifier = Modifier
-                            .clickable { deletingNode = null }
-                            .padding(8.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "[ УДАЛИТЬ ]",
-                        color = TuiColors.Accent,
-                        modifier = Modifier
-                            .clickable {
-                                if (fileRepo.deleteNode(node)) {
-                                    refreshTick += 1
-                                }
-                                deletingNode = null
-                            }
-                            .padding(8.dp)
-                    )
+        TuiConfirmDialog(
+            title = "[ УДАЛЕНИЕ ]",
+            message = "Удалить «${node.name}»?",
+            onDismiss = { deletingNode = null },
+            onConfirm = {
+                if (fileRepo.deleteNode(node)) {
+                    refreshTick += 1
                 }
+                deletingNode = null
             }
-        }
+        )
     }
 
     if (!hasAllFiles && !permissionDismissed) {
@@ -1294,109 +980,62 @@ fun FileManagerScreen(
         }
     }
     if (showEmptyMenu) {
-        Dialog(onDismissRequest = { showEmptyMenu = false }) {
-            Column(
+        TuiDialog(title = "[ ПАПКА: $currentName ]", onDismiss = { showEmptyMenu = false }) {
+            TuiMenuOption("> Создать файл") {
+                showEmptyMenu = false
+                creatingIsDir = false
+            }
+            TuiMenuOption("> Создать папку") {
+                showEmptyMenu = false
+                creatingIsDir = true
+            }
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
+                    .clickable {
+                        showHidden = !showHidden
+                        fileRepo.saveShowHidden(showHidden)
+                        refreshTick += 1
+                        showEmptyMenu = false
+                    }
+                    .padding(vertical = 10.dp)
             ) {
-                Text(text = "[ ПАПКА: $currentName ]", color = TuiColors.Accent)
-                Spacer(modifier = Modifier.height(10.dp))
-
                 Text(
-                    text = "> Создать файл",
-                    color = TuiColors.TextPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showEmptyMenu = false
-                            creatingIsDir = false
-                        }
-                        .padding(vertical = 10.dp)
+                    text = if (showHidden) "[x] " else "[ ] ",
+                    color = TuiColors.Accent
                 )
                 Text(
-                    text = "> Создать папку",
-                    color = TuiColors.TextPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showEmptyMenu = false
-                            creatingIsDir = true
-                        }
-                        .padding(vertical = 10.dp)
+                    text = "Скрытые файлы (.*)",
+                    color = TuiColors.TextPrimary
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showHidden = !showHidden
-                            fileRepo.saveShowHidden(showHidden)
-                            refreshTick += 1
-                            showEmptyMenu = false
-                        }
-                        .padding(vertical = 10.dp)
-                ) {
-                    Text(
-                        text = if (showHidden) "[x] " else "[ ] ",
-                        color = TuiColors.Accent
-                    )
-                    Text(
-                        text = "Скрытые файлы (.*)",
-                        color = TuiColors.TextPrimary
-                    )
-                }
             }
         }
     }
 
     creatingIsDir?.let { isDir ->
         var newName by remember { mutableStateOf("") }
-        Dialog(onDismissRequest = { creatingIsDir = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TuiColors.Background)
-                    .border(1.dp, TuiColors.Accent)
-                    .padding(14.dp)
-            ) {
-                Text(
-                    text = if (isDir) "[ НОВАЯ ПАПКА ]" else "[ НОВЫЙ ФАЙЛ ]",
-                    color = TuiColors.Accent
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text("Имя") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Text(
-                        text = "[ ОТМЕНА ]",
-                        color = TuiColors.TextMuted,
-                        modifier = Modifier
-                            .clickable { creatingIsDir = null }
-                            .padding(8.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "[ СОЗДАТЬ ]",
-                        color = TuiColors.Accent,
-                        modifier = Modifier
-                            .clickable {
-                                if (fileRepo.createNode(location, newName, isDir)) {
-                                    refreshTick += 1
-                                }
-                                creatingIsDir = null
-                            }
-                            .padding(8.dp)
-                    )
+        TuiDialog(
+            title = if (isDir) "[ НОВАЯ ПАПКА ]" else "[ НОВЫЙ ФАЙЛ ]",
+            onDismiss = { creatingIsDir = null }
+        ) {
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                label = { Text("Имя") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            TuiConfirmRow(
+                confirmText = "[ СОЗДАТЬ ]",
+                onCancel = { creatingIsDir = null },
+                onConfirm = {
+                    if (fileRepo.createNode(location, newName, isDir)) {
+                        refreshTick += 1
+                    }
+                    creatingIsDir = null
                 }
-            }
+            )
         }
     }
 }
